@@ -3,6 +3,7 @@ import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
 import '../../widgets/photo_placeholder.dart';
+import '../../services/supabase_service.dart';
 import 'create_profile_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -31,6 +32,62 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _idNumberController = TextEditingController();
   bool _isFrontIdUploaded = false;
   bool _isBackIdUploaded = false;
+  String _frontIdUrl = '';
+  String _backIdUrl = '';
+  bool _isUploadingFront = false;
+  bool _isUploadingBack = false;
+
+  Future<void> _handleUploadFrontId() async {
+    final bytes = await SupabaseService().pickImage();
+    if (bytes != null) {
+      setState(() => _isUploadingFront = true);
+      final filename = 'id_front_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final url = await SupabaseService().uploadImage(
+        bucketName: 'id-documents',
+        filePath: filename,
+        bytes: bytes,
+      );
+      setState(() {
+        _isUploadingFront = false;
+        _isFrontIdUploaded = true;
+        _frontIdUrl = url ?? '';
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Front ID uploaded to Supabase Storage!'),
+            backgroundColor: AppTheme.primaryBlue,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleUploadBackId() async {
+    final bytes = await SupabaseService().pickImage();
+    if (bytes != null) {
+      setState(() => _isUploadingBack = true);
+      final filename = 'id_back_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final url = await SupabaseService().uploadImage(
+        bucketName: 'id-documents',
+        filePath: filename,
+        bytes: bytes,
+      );
+      setState(() {
+        _isUploadingBack = false;
+        _isBackIdUploaded = true;
+        _backIdUrl = url ?? '';
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Back ID uploaded to Supabase Storage!'),
+            backgroundColor: AppTheme.primaryBlue,
+          ),
+        );
+      }
+    }
+  }
 
   final List<String> _idTypes = [
     'Student ID',
@@ -442,40 +499,28 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                // Blank Photo Placeholders for ID Upload
+                // Blank Photo Placeholders for ID Upload (Connected to Supabase Storage)
                 Row(
                   children: [
                     Expanded(
                       child: PhotoPlaceholder.idUpload(
                         label: 'Front of ID',
-                        subtitle: _isFrontIdUploaded ? 'Attached (Blank Placeholder)' : 'Tap to simulate upload',
+                        subtitle: _isUploadingFront
+                            ? 'Uploading to Supabase...'
+                            : (_isFrontIdUploaded ? 'Uploaded to Supabase ✅' : 'Tap to select photo'),
                         isUploaded: _isFrontIdUploaded,
-                        onTap: () {
-                          setState(() => _isFrontIdUploaded = !_isFrontIdUploaded);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(_isFrontIdUploaded ? 'Front ID placeholder set!' : 'Front ID removed.'),
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
-                        },
+                        onTap: _handleUploadFrontId,
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: PhotoPlaceholder.idUpload(
                         label: 'Back / Selfie',
-                        subtitle: _isBackIdUploaded ? 'Attached (Blank Placeholder)' : 'Tap to simulate upload',
+                        subtitle: _isUploadingBack
+                            ? 'Uploading to Supabase...'
+                            : (_isBackIdUploaded ? 'Uploaded to Supabase ✅' : 'Tap to select photo'),
                         isUploaded: _isBackIdUploaded,
-                        onTap: () {
-                          setState(() => _isBackIdUploaded = !_isBackIdUploaded);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(_isBackIdUploaded ? 'Back ID placeholder set!' : 'Back ID removed.'),
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
-                        },
+                        onTap: _handleUploadBackId,
                       ),
                     ),
                   ],

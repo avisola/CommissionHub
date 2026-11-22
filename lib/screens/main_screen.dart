@@ -4,7 +4,6 @@ import '../models/user_profile.dart';
 import '../theme/app_theme.dart';
 import '../widgets/photo_placeholder.dart';
 import 'browse/browse_screen.dart';
-import 'escrow/escrow_dashboard_screen.dart';
 import 'calendar/calendar_screen.dart';
 import 'messages/messages_screen.dart';
 import 'profile/profile_view_screen.dart';
@@ -33,7 +32,6 @@ class _MainScreenState extends State<MainScreen> {
 
         final screens = [
           BrowseScreen(dataService: widget.dataService),
-          EscrowDashboardScreen(dataService: widget.dataService),
           CalendarScreen(dataService: widget.dataService),
           MessagesScreen(dataService: widget.dataService),
           ProfileViewScreen(dataService: widget.dataService),
@@ -61,10 +59,9 @@ class _MainScreenState extends State<MainScreen> {
                   isTalent ? Icons.storefront_outlined : Icons.people_outline,
                   isTalent ? Icons.storefront : Icons.people,
                 ),
-                _buildNavItem(1, 'Escrow', Icons.account_balance_wallet_outlined, Icons.account_balance_wallet),
-                _buildNavItem(2, 'Calendar', Icons.calendar_month_outlined, Icons.calendar_month),
-                _buildNavItem(3, 'Messages', Icons.chat_bubble_outline, Icons.chat_bubble),
-                _buildProfileNavItem(4, 'Profile'),
+                _buildNavItem(1, 'Calendar', Icons.calendar_month_outlined, Icons.calendar_month),
+                _buildNavItem(2, 'Messages', Icons.chat_bubble_outline, Icons.chat_bubble),
+                _buildProfileNavItem(3, 'Profile'),
               ],
             ),
           ),
@@ -117,6 +114,7 @@ class _MainScreenState extends State<MainScreen> {
             ),
             child: PhotoPlaceholder.avatar(
               radius: 11,
+              imageUrl: widget.dataService.currentUser.avatarUrl,
               icon: Icons.person_outline,
             ),
           ),

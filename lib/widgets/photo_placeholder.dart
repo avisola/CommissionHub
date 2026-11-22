@@ -1,9 +1,12 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 /// Clean photo placeholder widget for CommissionHub.
-/// Leaves photo placeholders blank/styled cleanly until the database is connected.
+/// Displays the image when an imageBytes or imageUrl is provided, or a clean placeholder if blank.
 class PhotoPlaceholder extends StatelessWidget {
+  final String? imageUrl;
+  final Uint8List? imageBytes;
   final double? width;
   final double? height;
   final double? radius;
@@ -19,6 +22,8 @@ class PhotoPlaceholder extends StatelessWidget {
 
   const PhotoPlaceholder({
     super.key,
+    this.imageUrl,
+    this.imageBytes,
     this.width,
     this.height,
     this.radius,
@@ -36,6 +41,8 @@ class PhotoPlaceholder extends StatelessWidget {
   /// Circular avatar placeholder
   factory PhotoPlaceholder.avatar({
     Key? key,
+    String? imageUrl,
+    Uint8List? imageBytes,
     double radius = 24,
     IconData icon = Icons.person,
     double? iconSize,
@@ -46,6 +53,8 @@ class PhotoPlaceholder extends StatelessWidget {
   }) {
     return PhotoPlaceholder(
       key: key,
+      imageUrl: imageUrl,
+      imageBytes: imageBytes,
       isCircle: true,
       width: radius * 2,
       height: radius * 2,
@@ -61,6 +70,8 @@ class PhotoPlaceholder extends StatelessWidget {
   /// Portfolio tile placeholder
   factory PhotoPlaceholder.portfolio({
     Key? key,
+    String? imageUrl,
+    Uint8List? imageBytes,
     double width = 90,
     double height = 90,
     String label = 'Portfolio',
@@ -68,6 +79,8 @@ class PhotoPlaceholder extends StatelessWidget {
   }) {
     return PhotoPlaceholder(
       key: key,
+      imageUrl: imageUrl,
+      imageBytes: imageBytes,
       width: width,
       height: height,
       icon: Icons.image_outlined,
@@ -83,6 +96,8 @@ class PhotoPlaceholder extends StatelessWidget {
   /// Commission item cover placeholder
   factory PhotoPlaceholder.cover({
     Key? key,
+    String? imageUrl,
+    Uint8List? imageBytes,
     double? width = double.infinity,
     double height = 130,
     String label = 'Task Preview Placeholder',
@@ -90,6 +105,8 @@ class PhotoPlaceholder extends StatelessWidget {
   }) {
     return PhotoPlaceholder(
       key: key,
+      imageUrl: imageUrl,
+      imageBytes: imageBytes,
       width: width,
       height: height,
       icon: Icons.image_outlined,
@@ -105,19 +122,23 @@ class PhotoPlaceholder extends StatelessWidget {
   /// ID Card upload placeholder
   factory PhotoPlaceholder.idUpload({
     Key? key,
+    String? imageUrl,
+    Uint8List? imageBytes,
     required String label,
-    String subtitle = 'Tap to select document (Pending DB)',
+    String subtitle = 'Tap to select document',
     bool isUploaded = false,
     VoidCallback? onTap,
   }) {
     return PhotoPlaceholder(
       key: key,
+      imageUrl: imageUrl,
+      imageBytes: imageBytes,
       width: double.infinity,
       height: 120,
       icon: isUploaded ? Icons.check_circle_outline : Icons.badge_outlined,
       iconSize: 30,
       label: label,
-      subtitle: isUploaded ? 'ID Photo Attached (Blank Placeholder)' : subtitle,
+      subtitle: isUploaded ? 'ID Photo Attached ✅' : subtitle,
       borderRadius: BorderRadius.circular(12),
       backgroundColor: isUploaded ? const Color(0xFFF0FDF4) : const Color(0xFFF8FAFC),
       borderColor: isUploaded ? AppTheme.campusVerifiedGreen : const Color(0xFFCBD5E1),
@@ -134,7 +155,48 @@ class PhotoPlaceholder extends StatelessWidget {
     final effectiveBg = backgroundColor ?? const Color(0xFFF1F5F9);
     final effectiveBorder = borderColor ?? const Color(0xFFE2E8F0);
 
-    final content = Container(
+    final hasValidBytes = imageBytes != null && imageBytes!.isNotEmpty;
+    final hasValidImage = imageUrl != null &&
+        imageUrl!.trim().isNotEmpty &&
+        (imageUrl!.startsWith('http://') || imageUrl!.startsWith('https://') || imageUrl!.startsWith('blob:') || imageUrl!.startsWith('data:'));
+
+    Widget body;
+    if (hasValidBytes) {
+      body = Image.memory(
+        imageBytes!,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+      );
+    } else if (hasValidImage) {
+      body = Image.network(
+        imageUrl!,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _buildPlaceholderContent(),
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppTheme.primaryBlue,
+                value: loadingProgress.expectedTotalBytes != null
+                    ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
+                    : null,
+              ),
+            ),
+          );
+        },
+      );
+    } else {
+      body = _buildPlaceholderContent();
+    }
+
+    final container = Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
@@ -143,51 +205,61 @@ class PhotoPlaceholder extends StatelessWidget {
         borderRadius: isCircle ? null : effectiveBorderRadius,
         border: Border.all(color: effectiveBorder, width: 1.2),
       ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: iconSize,
-              color: const Color(0xFF64748B),
-            ),
-            if (label != null && !isCircle) ...[
-              const SizedBox(height: 6),
-              Text(
-                label!,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF475569),
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-            if (subtitle != null && !isCircle) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle!,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  color: Color(0xFF94A3B8),
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
+      child: ClipRRect(
+        borderRadius: isCircle ? BorderRadius.circular(radius ?? 100) : effectiveBorderRadius,
+        child: body,
       ),
     );
 
     if (onTap != null) {
-      return InkWell(
-        onTap: onTap,
-        borderRadius: isCircle ? BorderRadius.circular(radius ?? 100) : effectiveBorderRadius,
-        child: content,
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: container,
+        ),
       );
     }
-    return content;
+    return container;
+  }
+
+  Widget _buildPlaceholderContent() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: iconSize,
+            color: const Color(0xFF64748B),
+          ),
+          if (label != null && !isCircle) ...[
+            const SizedBox(height: 6),
+            Text(
+              label!,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF475569),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+          if (subtitle != null && !isCircle) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              style: const TextStyle(
+                fontSize: 10.5,
+                color: Color(0xFF94A3B8),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

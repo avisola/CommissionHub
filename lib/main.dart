@@ -1,18 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'theme/app_theme.dart';
 import 'services/app_data_service.dart';
 import 'screens/main_screen.dart';
 import 'screens/auth/sign_in_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
     ),
   );
+
+  // Initialize Supabase with your project URL and publishable key
+  await Supabase.initialize(
+    url: 'https://bjkxyulhbndmloviprbi.supabase.co',
+    anonKey: 'sb_publishable_W7v5alSOwtOq7_XWxLEROA_dok0k7EO',
+  );
+
   runApp(const CommissionHubApp());
 }
 

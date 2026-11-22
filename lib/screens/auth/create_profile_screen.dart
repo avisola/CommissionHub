@@ -1,8 +1,11 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
+import '../../services/supabase_service.dart';
 import '../../widgets/photo_placeholder.dart';
+import '../../widgets/image_viewer_dialog.dart';
 import '../main_screen.dart';
 
 class CreateProfileScreen extends StatefulWidget {
@@ -40,7 +43,17 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   final _bioController = TextEditingController(
     text: 'Student at Batangas State University. Passionate about software development, UI design, and verified campus commissions.',
   );
-  final _rateController = TextEditingController(text: '\$25/hr');
+  final _rateController = TextEditingController(text: '₱350/hr');
+
+  // Supabase Avatar Upload State
+  Uint8List? _avatarBytes;
+  String _uploadedAvatarUrl = '';
+  bool _isUploadingAvatar = false;
+
+  // Supabase Portfolio Upload State
+  final List<Uint8List?> _portfolioBytesList = [null, null, null];
+  final List<String> _portfolioUrls = ['', '', ''];
+  final List<String> _portfolioCaptions = ['', '', ''];
 
   // School Levels
   final List<Map<String, dynamic>> _schoolLevels = [
@@ -82,12 +95,114 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     super.dispose();
   }
 
-  void _finishProfile() {
+  Future<void> _handleUploadAvatar() async {
+    final bytes = await SupabaseService().pickImage();
+    if (bytes != null) {
+      setState(() {
+        _avatarBytes = bytes;
+        _isUploadingAvatar = true;
+      });
+
+      final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final url = await SupabaseService().uploadImage(
+        bucketName: 'avatars',
+        filePath: filename,
+        bytes: bytes,
+      );
+
+      setState(() {
+        _isUploadingAvatar = false;
+        _uploadedAvatarUrl = url ?? '';
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile photo uploaded to Supabase Storage!'),
+            backgroundColor: AppTheme.primaryBlue,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleUploadPortfolio(int index) async {
+    final bytes = await SupabaseService().pickImage();
+    if (bytes == null) return;
+
+    // Prompt for a caption
+    String caption = '';
+    if (mounted) {
+      final controller = TextEditingController(text: 'Featured Project #${index + 1}');
+      final entered = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Add a Caption / Prompt', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLines: 2,
+            decoration: InputDecoration(
+              hintText: 'e.g. Hopefully you\'re also really into RESIDENT EVILLLLLL',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              filled: true,
+              fillColor: const Color(0xFFF8FAFC),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('Skip'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryBlue,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+              child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      caption = entered ?? '';
+    }
+
+    setState(() {
+      _portfolioBytesList[index] = bytes;
+      _portfolioCaptions[index] = caption;
+    });
+
+    final filename = 'portfolio_${index}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final url = await SupabaseService().uploadImage(
+      bucketName: 'portfolio',
+      filePath: filename,
+      bytes: bytes,
+    );
+
+    if (url != null) {
+      setState(() {
+        _portfolioUrls[index] = url;
+      });
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Portfolio sample ${index + 1} uploaded to Supabase!'),
+          backgroundColor: AppTheme.primaryBlue,
+        ),
+      );
+    }
+  }
+
+  Future<void> _finishProfile() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    // Save sign up and profile information
+    // 1. Update local AppDataService
     widget.dataService.signUp(
       fullName: widget.fullName,
       age: widget.age,
@@ -98,6 +213,8 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       role: widget.role,
     );
 
+    final validPortfolioUrls = _portfolioUrls.where((u) => u.isNotEmpty).toList();
+
     widget.dataService.completeProfile(
       schoolLevel: _selectedSchoolLevel,
       schoolName: _schoolNameController.text.trim(),
@@ -105,22 +222,66 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       title: _titleController.text.trim(),
       bio: _bioController.text.trim(),
       rateOrBudget: _rateController.text.trim(),
+      portfolioPhotos: validPortfolioUrls.isNotEmpty ? validPortfolioUrls : null,
     );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Welcome to CommissionHub, ${widget.fullName}!'),
-        backgroundColor: AppTheme.primaryBlue,
-      ),
-    );
+    // Cache local bytes and captions for instant rendering
+    if (_avatarBytes != null) {
+      widget.dataService.setAvatarLocalBytes(_avatarBytes!);
+    }
+    for (int i = 0; i < _portfolioBytesList.length; i++) {
+      if (_portfolioBytesList[i] != null) {
+        widget.dataService.setPortfolioBytes(i, _portfolioBytesList[i]!);
+      }
+      if (_portfolioCaptions[i].isNotEmpty) {
+        widget.dataService.setPortfolioCaption(i, _portfolioCaptions[i]);
+      }
+    }
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MainScreen(dataService: widget.dataService),
-      ),
-      (route) => false,
-    );
+    if (_uploadedAvatarUrl.isNotEmpty) {
+      widget.dataService.currentUser = widget.dataService.currentUser.copyWith(
+        avatarUrl: _uploadedAvatarUrl,
+      );
+      widget.dataService.notifyListeners();
+    }
+
+    // 2. Save profile record to Supabase Database 'profiles' table
+    await SupabaseService().saveProfile({
+      'full_name': widget.fullName,
+      'age': widget.age,
+      'birthday': widget.birthday,
+      'role': widget.role == UserRole.talent ? 'talent' : 'client',
+      'avatar_url': _uploadedAvatarUrl,
+      'school_level': _selectedSchoolLevel,
+      'school_name': _schoolNameController.text.trim(),
+      'employment_status': _selectedEmploymentStatus,
+      'title': _titleController.text.trim(),
+      'bio': _bioController.text.trim(),
+      'rate_or_budget': _rateController.text.trim(),
+      'about_me_interests': widget.interests,
+      'id_type': widget.idType,
+      'id_number': widget.idNumber,
+      'portfolio_urls': _portfolioUrls.where((u) => u.isNotEmpty).toList(),
+      'portfolio_captions': _portfolioCaptions,
+      'is_verified': true,
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Welcome to CommissionHub, ${widget.fullName}! Profile saved to Supabase.'),
+          backgroundColor: AppTheme.primaryBlue,
+        ),
+      );
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => MainScreen(dataService: widget.dataService),
+        ),
+        (route) => false,
+      );
+    }
   }
 
   @override
@@ -153,33 +314,57 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Profile Photo Blank Placeholder
+                // Profile Photo Upload / Placeholder (Connected to Supabase Storage)
                 Center(
                   child: Column(
                     children: [
-                      PhotoPlaceholder.avatar(
-                        radius: 46,
-                        icon: Icons.person_outline,
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Photo placeholder blank (Database will be connected later).'),
-                              duration: Duration(seconds: 1),
+                      InkWell(
+                        onTap: _handleUploadAvatar,
+                        borderRadius: BorderRadius.circular(50),
+                        child: Stack(
+                          children: [
+                            if (_avatarBytes != null)
+                              CircleAvatar(
+                                radius: 46,
+                                backgroundImage: MemoryImage(_avatarBytes!),
+                              )
+                            else
+                              PhotoPlaceholder.avatar(
+                                radius: 46,
+                                icon: _isUploadingAvatar ? Icons.sync : Icons.camera_alt_outlined,
+                              ),
+                            Positioned(
+                              bottom: 0,
+                              right: 0,
+                              child: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: const BoxDecoration(
+                                  color: AppTheme.primaryBlue,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.edit,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'Profile Photo Placeholder',
-                        style: TextStyle(
+                      Text(
+                        _isUploadingAvatar
+                            ? 'Uploading to Supabase...'
+                            : (_avatarBytes != null ? 'Photo uploaded ✅' : 'Tap to upload Profile Picture'),
+                        style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.textDark,
                         ),
                       ),
                       const Text(
-                        '(Left blank - DB connected later)',
+                        '(Saves to Supabase Storage: avatars bucket)',
                         style: TextStyle(fontSize: 11, color: AppTheme.textLight),
                       ),
                     ],
@@ -384,26 +569,84 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Portfolio Photos (Blank Placeholders for DB later)
+                // Portfolio Photos (Tap to upload to Supabase Storage: portfolio bucket)
                 if (isTalent) ...[
                   const Text(
-                    'Portfolio Work (Blank Placeholders)',
+                    'Portfolio Work (Supabase Storage)',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textDark),
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Photo slots left blank until the database is connected.',
+                    'Tap any box to upload samples to your portfolio storage bucket.',
                     style: TextStyle(fontSize: 12, color: AppTheme.textLight),
                   ),
                   const SizedBox(height: 10),
                   Row(
-                    children: [
-                      PhotoPlaceholder.portfolio(label: 'Work 1'),
-                      const SizedBox(width: 8),
-                      PhotoPlaceholder.portfolio(label: 'Work 2'),
-                      const SizedBox(width: 8),
-                      PhotoPlaceholder.portfolio(label: 'Work 3'),
-                    ],
+                    children: List.generate(3, (i) {
+                      final hasBytes = _portfolioBytesList[i] != null;
+                      final hasUrl = _portfolioUrls[i].isNotEmpty;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: (hasBytes || hasUrl)
+                            ? GestureDetector(
+                                onTap: () => ImageViewerDialog.show(
+                                  context,
+                                  imageBytes: _portfolioBytesList[i],
+                                  imageUrl: hasUrl ? _portfolioUrls[i] : null,
+                                  title: 'Work Sample #${i + 1}',
+                                  caption: _portfolioCaptions[i],
+                                  onChangePhoto: () {
+                                    Navigator.pop(context);
+                                    _handleUploadPortfolio(i);
+                                  },
+                                  onDelete: () {
+                                    Navigator.pop(context);
+                                    setState(() {
+                                      _portfolioBytesList[i] = null;
+                                      _portfolioUrls[i] = '';
+                                      _portfolioCaptions[i] = '';
+                                    });
+                                  },
+                                ),
+                                child: Stack(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: hasBytes
+                                          ? Image.memory(
+                                              _portfolioBytesList[i]!,
+                                              width: 90,
+                                              height: 90,
+                                              fit: BoxFit.cover,
+                                            )
+                                          : Image.network(
+                                              _portfolioUrls[i],
+                                              width: 90,
+                                              height: 90,
+                                              fit: BoxFit.cover,
+                                            ),
+                                    ),
+                                    Positioned(
+                                      bottom: 4,
+                                      right: 4,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withOpacity(0.6),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(Icons.zoom_in, size: 14, color: Colors.white),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : PhotoPlaceholder.portfolio(
+                                label: 'Upload ${i + 1}',
+                                onTap: () => _handleUploadPortfolio(i),
+                              ),
+                      );
+                    }),
                   ),
                   const SizedBox(height: 24),
                 ],
@@ -422,7 +665,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                     ),
                     onPressed: _finishProfile,
                     child: const Text(
-                      'Complete Profile & Enter CommissionHub',
+                      'Complete Profile & Save to Supabase',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

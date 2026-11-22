@@ -6,6 +6,7 @@ import '../../services/app_data_service.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/photo_placeholder.dart';
 import '../../widgets/verified_badge.dart';
+import '../../widgets/image_viewer_dialog.dart';
 import '../post/post_commission_modal.dart';
 
 class BrowseScreen extends StatelessWidget {
@@ -48,21 +49,16 @@ class BrowseScreen extends StatelessWidget {
             actions: [
               IconButton(
                 icon: const Icon(Icons.search, color: AppTheme.textDark, size: 24),
-                onPressed: () {},
+                tooltip: 'Search',
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Search commissions, skills, and campus talents...'),
+                      duration: Duration(seconds: 1),
+                    ),
+                  );
+                },
               ),
-              if (isClient)
-                IconButton(
-                  icon: const Icon(Icons.add_circle, color: AppTheme.primaryBlue, size: 28),
-                  tooltip: 'Post New Commission',
-                  onPressed: () {
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (_) => PostCommissionModal(dataService: dataService),
-                    );
-                  },
-                ),
               const SizedBox(width: 8),
             ],
           ),
@@ -196,67 +192,37 @@ class BrowseScreen extends StatelessWidget {
                   ),
                 ),
                 const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                const SizedBox(height: 10),
 
-                // Escrow Vault Transparency Header
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
+                // Skill Category Filter Pills (includes default + any custom categories)
+                Builder(
+                  builder: (context) {
+                    final defaultCategories = ['Coding', 'Design', 'Tutoring', 'Writing', 'Translation', 'Tech Help'];
+                    final dynamicCategories = commissions
+                        .map((c) => c.category.trim())
+                        .where((cat) => cat.isNotEmpty && !defaultCategories.contains(cat) && cat != 'All Skills')
+                        .toSet()
+                        .toList();
+
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: Row(
                         children: [
-                          const Icon(Icons.shield, size: 18, color: AppTheme.escrowVaultGold),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Escrow Vault: \$${dataService.escrowVaultTotal.toStringAsFixed(2)} Locked',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12.5,
-                              color: Color(0xFF92400E),
-                            ),
+                          _buildSkillPill(context, 'All Skills', isIcon: false),
+                          _buildSkillPill(context, 'Coding', icon: '💻'),
+                          _buildSkillPill(context, 'Design', icon: '🎨'),
+                          _buildSkillPill(context, 'Tutoring', icon: '📚'),
+                          _buildSkillPill(context, 'Writing', icon: '✍️'),
+                          _buildSkillPill(context, 'Translation', icon: '🌐'),
+                          _buildSkillPill(context, 'Tech Help', icon: '🔧'),
+                          ...dynamicCategories.map(
+                            (cat) => _buildSkillPill(context, cat, icon: '🏷️'),
                           ),
                         ],
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppTheme.campusBadgeBg,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Text(
-                          '100% Free (0% Fees)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                            color: AppTheme.campusVerifiedGreen,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Skill Category Filter Pills
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Row(
-                    children: [
-                      _buildSkillPill(context, 'All Skills', isIcon: false),
-                      _buildSkillPill(context, 'Coding', icon: '💻'),
-                      _buildSkillPill(context, 'Design', icon: '🎨'),
-                      _buildSkillPill(context, 'Tutoring', icon: '📚'),
-                      _buildSkillPill(context, 'Writing', icon: '✍️'),
-                      _buildSkillPill(context, 'Translation', icon: '🌐'),
-                      _buildSkillPill(context, 'Tech Help', icon: '🔧'),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 12),
 
@@ -273,7 +239,7 @@ class BrowseScreen extends StatelessWidget {
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
                         ),
                         const Text(
-                          'Guaranteed Escrow Payout',
+                          'Direct Mutual Payout',
                           style: TextStyle(fontSize: 11, color: AppTheme.campusVerifiedGreen, fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -368,12 +334,18 @@ class BrowseScreen extends StatelessWidget {
 
   // Card for Talents to browse and bid on open tasks (all photo placeholders blank)
   Widget _buildCommissionCard(BuildContext context, CommissionItem item) {
+    final currentUserName = dataService.currentUser.name.trim().toLowerCase();
+    final isMyCommission = currentUserName.isNotEmpty && item.clientName.trim().toLowerCase() == currentUserName;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: isMyCommission ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0),
+          width: isMyCommission ? 1.5 : 1.0,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.02),
@@ -385,10 +357,21 @@ class BrowseScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Blank Task Cover Photo Placeholder
-          PhotoPlaceholder.cover(
-            height: 110,
-            label: '${item.category} Task Preview (Placeholder)',
+          // Task Cover Photo — tap opens full-screen viewer when image is present
+          GestureDetector(
+            onTap: item.coverImageUrl.isNotEmpty
+                ? () => ImageViewerDialog.show(
+                      context,
+                      imageUrl: item.coverImageUrl,
+                      title: item.title,
+                      caption: item.description,
+                    )
+                : null,
+            child: PhotoPlaceholder.cover(
+              height: 110,
+              imageUrl: item.coverImageUrl.isNotEmpty ? item.coverImageUrl : null,
+              label: '${item.category} Task Preview',
+            ),
           ),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -398,23 +381,53 @@ class BrowseScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppTheme.blueLight,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        item.category.toUpperCase(),
-                        style: const TextStyle(
-                          color: AppTheme.primaryBlue,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppTheme.blueLight,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            item.category.toUpperCase(),
+                            style: const TextStyle(
+                              color: AppTheme.primaryBlue,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
-                      ),
+                        if (isMyCommission) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFF59E0B)),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.star, size: 12, color: Color(0xFFB45309)),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Your Commission',
+                                  style: TextStyle(
+                                    color: Color(0xFFB45309),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
-                      '\$${item.budget.toStringAsFixed(0)}',
+                      '₱${item.budget.toStringAsFixed(0)}',
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -445,6 +458,7 @@ class BrowseScreen extends StatelessWidget {
                   children: [
                     PhotoPlaceholder.avatar(
                       radius: 12,
+                      imageUrl: item.clientAvatar.isNotEmpty ? item.clientAvatar : null,
                       icon: Icons.person_outline,
                     ),
                     const SizedBox(width: 8),
@@ -455,25 +469,50 @@ class BrowseScreen extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryBlue,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        elevation: 0,
+                    if (isMyCommission)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.check_circle, size: 14, color: AppTheme.primaryBlue),
+                            SizedBox(width: 5),
+                            Text(
+                              'Posted by You',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textDark,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryBlue,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
+                        ),
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Proposal submitted for "${item.title}"!'),
+                              backgroundColor: AppTheme.primaryBlue,
+                            ),
+                          );
+                        },
+                        child: const Text('Apply / Bid', style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold)),
                       ),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Proposal submitted for "${item.title}"!'),
-                            backgroundColor: AppTheme.primaryBlue,
-                          ),
-                        );
-                      },
-                      child: const Text('Apply / Bid', style: TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold)),
-                    ),
                   ],
                 ),
               ],
@@ -507,10 +546,21 @@ class BrowseScreen extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Blank avatar placeholder
-              PhotoPlaceholder.avatar(
-                radius: 28,
-                icon: Icons.person_outline,
+              // Avatar — tap opens full profile photo viewer
+              GestureDetector(
+                onTap: talent.avatarUrl.isNotEmpty
+                    ? () => ImageViewerDialog.show(
+                          context,
+                          imageUrl: talent.avatarUrl,
+                          title: '${talent.name}, ${talent.age}',
+                          caption: '${talent.title} • ${talent.schoolName}',
+                        )
+                    : null,
+                child: PhotoPlaceholder.avatar(
+                  radius: 28,
+                  imageUrl: talent.avatarUrl.isNotEmpty ? talent.avatarUrl : null,
+                  icon: Icons.person_outline,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -588,18 +638,35 @@ class BrowseScreen extends StatelessWidget {
             }).toList(),
           ),
           const SizedBox(height: 12),
-          // Hire Button and Blank Portfolio row
+          // Hire Button and Portfolio preview row (tappable!)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
-                children: [
-                  PhotoPlaceholder.portfolio(width: 44, height: 44, label: ''),
-                  const SizedBox(width: 6),
-                  PhotoPlaceholder.portfolio(width: 44, height: 44, label: ''),
-                  const SizedBox(width: 6),
-                  PhotoPlaceholder.portfolio(width: 44, height: 44, label: ''),
-                ],
+                children: List.generate(3, (i) {
+                  final photoUrl = (i < talent.portfolioPhotos.length && talent.portfolioPhotos[i].isNotEmpty)
+                      ? talent.portfolioPhotos[i]
+                      : null;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: GestureDetector(
+                      onTap: photoUrl != null
+                          ? () => ImageViewerDialog.show(
+                                context,
+                                imageUrl: photoUrl,
+                                title: '${talent.name}\'s Work Sample',
+                                caption: talent.getCaption(i),
+                              )
+                          : null,
+                      child: PhotoPlaceholder.portfolio(
+                        width: 44,
+                        height: 44,
+                        imageUrl: photoUrl,
+                        label: '',
+                      ),
+                    ),
+                  );
+                }),
               ),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(

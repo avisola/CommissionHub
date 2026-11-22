@@ -1,7 +1,9 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
+import '../../services/supabase_service.dart';
 import '../../widgets/photo_placeholder.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -25,6 +27,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late String _selectedSchoolLevel;
   late String _selectedEmploymentStatus;
   late List<String> _interests;
+
+  // Supabase Avatar Upload
+  Uint8List? _avatarBytes;
+  String _uploadedAvatarUrl = '';
+  bool _isUploadingAvatar = false;
 
   final List<String> _schoolLevels = [
     'College / University',
@@ -58,6 +65,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _selectedSchoolLevel = user.schoolLevel.isNotEmpty ? user.schoolLevel : _schoolLevels[0];
     _selectedEmploymentStatus = user.employmentStatus.isNotEmpty ? user.employmentStatus : _employmentStatuses[1];
     _interests = List.from(user.aboutMeInterests);
+    _uploadedAvatarUrl = user.avatarUrl;
   }
 
   @override
@@ -69,6 +77,38 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _rateController.dispose();
     _customInterestController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleUploadAvatar() async {
+    final bytes = await SupabaseService().pickImage();
+    if (bytes != null) {
+      widget.dataService.setAvatarLocalBytes(bytes);
+      setState(() {
+        _avatarBytes = bytes;
+        _isUploadingAvatar = true;
+      });
+
+      final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final url = await SupabaseService().uploadImage(
+        bucketName: 'avatars',
+        filePath: filename,
+        bytes: bytes,
+      );
+
+      setState(() {
+        _isUploadingAvatar = false;
+        _uploadedAvatarUrl = url ?? '';
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Avatar uploaded to Supabase Storage!'),
+            backgroundColor: AppTheme.primaryBlue,
+          ),
+        );
+      }
+    }
   }
 
   void _addInterest() {
@@ -83,9 +123,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     });
   }
 
-  void _saveProfile() {
+  Future<void> _saveProfile() async {
     final user = widget.dataService.currentUser;
-    widget.dataService.currentUser = user.copyWith(
+    final updatedUser = user.copyWith(
       name: _nameController.text.trim(),
       title: _titleController.text.trim(),
       bio: _bioController.text.trim(),
@@ -94,16 +134,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       employmentStatus: _selectedEmploymentStatus,
       rateOrBudget: _rateController.text.trim(),
       aboutMeInterests: _interests,
+      avatarUrl: _uploadedAvatarUrl.isNotEmpty ? _uploadedAvatarUrl : user.avatarUrl,
     );
+
+    widget.dataService.currentUser = updatedUser;
     widget.dataService.notifyListeners();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile updated successfully!'),
-        backgroundColor: AppTheme.primaryBlue,
-      ),
-    );
-    Navigator.pop(context);
+    // Sync to Supabase Database
+    await SupabaseService().saveProfile({
+      'full_name': updatedUser.name,
+      'school_name': updatedUser.schoolName,
+      'school_level': updatedUser.schoolLevel,
+      'employment_status': updatedUser.employmentStatus,
+      'title': updatedUser.title,
+      'bio': updatedUser.bio,
+      'rate_or_budget': updatedUser.rateOrBudget,
+      'about_me_interests': updatedUser.aboutMeInterests,
+      'avatar_url': updatedUser.avatarUrl,
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile updated and synced with Supabase!'),
+          backgroundColor: AppTheme.primaryBlue,
+        ),
+      );
+      Navigator.pop(context);
+    }
   }
 
   @override
@@ -138,26 +196,55 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Avatar Placeholder Section
+            // Avatar Placeholder / Upload Section
             Center(
               child: Column(
                 children: [
-                  PhotoPlaceholder.avatar(
-                    radius: 46,
-                    icon: Icons.person_outline,
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Photo placeholder blank (Database will be connected later).'),
-                          duration: Duration(seconds: 1),
+                  InkWell(
+                    onTap: _handleUploadAvatar,
+                    borderRadius: BorderRadius.circular(50),
+                    child: Stack(
+                      children: [
+                        if (_avatarBytes != null)
+                          CircleAvatar(
+                            radius: 46,
+                            backgroundImage: MemoryImage(_avatarBytes!),
+                          )
+                        else if (_uploadedAvatarUrl.isNotEmpty)
+                          CircleAvatar(
+                            radius: 46,
+                            backgroundImage: NetworkImage(_uploadedAvatarUrl),
+                          )
+                        else
+                          PhotoPlaceholder.avatar(
+                            radius: 46,
+                            icon: _isUploadingAvatar ? Icons.sync : Icons.camera_alt_outlined,
+                          ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: const BoxDecoration(
+                              color: AppTheme.primaryBlue,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.edit,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                      );
-                    },
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Photo Placeholder (Database hookup later)',
-                    style: TextStyle(fontSize: 11, color: AppTheme.textLight),
+                  Text(
+                    _isUploadingAvatar
+                        ? 'Uploading to Supabase...'
+                        : 'Tap avatar to upload photo to Supabase',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.primaryBlue),
                   ),
                 ],
               ),
@@ -269,7 +356,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             const SizedBox(height: 20),
 
             // Rate or Budget
-            const Text('Rate or Budget (e.g., \$25/hr or \$300/proj)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+            const Text('Rate or Budget (e.g., ₱350/hr or ₱1,500/proj)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
             const SizedBox(height: 6),
             TextField(
               controller: _rateController,
@@ -325,22 +412,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-
-            // Portfolio Photos (Blank Placeholders)
-            const Text('Portfolio Photos (Placeholders)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
-            const SizedBox(height: 4),
-            const Text('All photo slots left blank until database connection.', style: TextStyle(fontSize: 11, color: AppTheme.textLight)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                PhotoPlaceholder.portfolio(label: 'Work 1'),
-                const SizedBox(width: 8),
-                PhotoPlaceholder.portfolio(label: 'Work 2'),
-                const SizedBox(width: 8),
-                PhotoPlaceholder.portfolio(label: 'Work 3'),
-              ],
-            ),
             const SizedBox(height: 32),
 
             // Save Button
@@ -355,7 +426,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ),
                 onPressed: _saveProfile,
                 child: const Text(
-                  'Save Profile Details',
+                  'Save Profile & Sync with Supabase',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
               ),

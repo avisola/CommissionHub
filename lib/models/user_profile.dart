@@ -36,16 +36,16 @@ class UserProfile {
   final String id;
   final String name;
   final int age;
-  final String birthday; // e.g. "2004-05-18" or "May 18, 2004"
+  final String birthday;
   final String email;
   final String title;
   final String bio;
   final UserRole role; // Client (hire) vs Talent (work)
-  final String avatarUrl; // Blank placeholder reference for database later
+  final String avatarUrl; // Blank placeholder for database connection
   final bool isPhotoVerified;
   final bool isCampusVerified;
   final String schoolLevel; // Elementary, Junior High, Senior High, College, Vocational, Graduate
-  final String schoolName; // Specific school / university manually entered (e.g. Batangas State University)
+  final String schoolName; // Specific school / university manually entered
   final String employmentStatus; // Student, Working Student, Full-Time, Part-Time, Freelancer, Unemployed
   final String location;
   final double rating;
@@ -54,6 +54,7 @@ class UserProfile {
   final List<String> aboutMeInterests; // Selected and custom-added interests
   final List<String> skillTags;
   final List<String> portfolioPhotos; // Blank placeholders for database later
+  final List<String> portfolioCaptions; // Custom captions/descriptions for portfolio work samples
   final IdVerificationData idVerification;
 
   // Compatibility and display helpers
@@ -61,6 +62,14 @@ class UserProfile {
   String get institution => campus;
   List<String> get skills => skillTags;
   List<String> get portfolioImages => portfolioPhotos;
+
+  String getCaption(int index) {
+    if (index >= 0 && index < portfolioCaptions.length && portfolioCaptions[index].isNotEmpty) {
+      return portfolioCaptions[index];
+    }
+    return '';
+  }
+
   List<String> get aboutMeChips => [
         if (schoolLevel.isNotEmpty) '🎓 $schoolLevel',
         if (schoolName.isNotEmpty) '🏛️ $schoolName',
@@ -68,6 +77,7 @@ class UserProfile {
         ...aboutMeInterests,
       ];
   int get completionPercentage => 95;
+  bool get isFaceVerified => isPhotoVerified;
 
   const UserProfile({
     required this.id,
@@ -87,10 +97,11 @@ class UserProfile {
     required this.location,
     this.rating = 5.0,
     this.reviewsCount = 12,
-    this.rateOrBudget = '\$25/hr',
+    this.rateOrBudget = '₱350/hr',
     required this.aboutMeInterests,
     required this.skillTags,
     this.portfolioPhotos = const ['', '', '', ''],
+    this.portfolioCaptions = const ['', '', '', ''],
     this.idVerification = const IdVerificationData(),
   });
 
@@ -116,6 +127,7 @@ class UserProfile {
     List<String>? aboutMeInterests,
     List<String>? skillTags,
     List<String>? portfolioPhotos,
+    List<String>? portfolioCaptions,
     IdVerificationData? idVerification,
   }) {
     return UserProfile(
@@ -140,6 +152,7 @@ class UserProfile {
       aboutMeInterests: aboutMeInterests ?? this.aboutMeInterests,
       skillTags: skillTags ?? this.skillTags,
       portfolioPhotos: portfolioPhotos ?? this.portfolioPhotos,
+      portfolioCaptions: portfolioCaptions ?? this.portfolioCaptions,
       idVerification: idVerification ?? this.idVerification,
     );
   }

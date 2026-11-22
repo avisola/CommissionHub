@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../models/user_profile.dart';
 import '../models/commission_item.dart';
@@ -28,7 +29,7 @@ class AppDataService extends ChangeNotifier {
     location: 'Santo Tomas, Batangas',
     rating: 4.9,
     reviewsCount: 38,
-    rateOrBudget: '\$25/hr',
+    rateOrBudget: '₱350/hr',
     aboutMeInterests: [
       '💻 Flutter & Mobile Dev',
       '🎨 UI/UX Design',
@@ -68,6 +69,59 @@ class AppDataService extends ChangeNotifier {
     currentUser = currentUser.copyWith(
       role: currentUser.role == UserRole.talent ? UserRole.client : UserRole.talent,
     );
+    notifyListeners();
+  }
+
+  // Local in-memory image bytes cache for instant rendering
+  Uint8List? avatarLocalBytes;
+  final Map<int, Uint8List> _portfolioLocalBytes = {};
+  final Map<int, String> _portfolioLocalCaptions = {};
+
+  Uint8List? getPortfolioBytes(int index) => _portfolioLocalBytes[index];
+
+  void setPortfolioBytes(int index, Uint8List bytes) {
+    _portfolioLocalBytes[index] = bytes;
+    notifyListeners();
+  }
+
+  String getPortfolioCaption(int index) {
+    if (_portfolioLocalCaptions.containsKey(index)) {
+      return _portfolioLocalCaptions[index]!;
+    }
+    return currentUser.getCaption(index);
+  }
+
+  void setPortfolioCaption(int index, String caption) {
+    _portfolioLocalCaptions[index] = caption;
+    final updatedCaptions = List<String>.from(currentUser.portfolioCaptions);
+    while (updatedCaptions.length <= index) {
+      updatedCaptions.add('');
+    }
+    updatedCaptions[index] = caption;
+    currentUser = currentUser.copyWith(portfolioCaptions: updatedCaptions);
+    notifyListeners();
+  }
+
+  void removePortfolioItem(int index) {
+    _portfolioLocalBytes.remove(index);
+    _portfolioLocalCaptions.remove(index);
+    final updatedPhotos = List<String>.from(currentUser.portfolioPhotos);
+    final updatedCaptions = List<String>.from(currentUser.portfolioCaptions);
+    if (index < updatedPhotos.length) {
+      updatedPhotos[index] = '';
+    }
+    if (index < updatedCaptions.length) {
+      updatedCaptions[index] = '';
+    }
+    currentUser = currentUser.copyWith(
+      portfolioPhotos: updatedPhotos,
+      portfolioCaptions: updatedCaptions,
+    );
+    notifyListeners();
+  }
+
+  void setAvatarLocalBytes(Uint8List bytes) {
+    avatarLocalBytes = bytes;
     notifyListeners();
   }
 
@@ -111,6 +165,7 @@ class AppDataService extends ChangeNotifier {
     String? title,
     String? bio,
     String? rateOrBudget,
+    List<String>? portfolioPhotos,
   }) {
     currentUser = currentUser.copyWith(
       schoolLevel: schoolLevel,
@@ -119,6 +174,7 @@ class AppDataService extends ChangeNotifier {
       title: title ?? currentUser.title,
       bio: bio ?? currentUser.bio,
       rateOrBudget: rateOrBudget ?? currentUser.rateOrBudget,
+      portfolioPhotos: portfolioPhotos ?? currentUser.portfolioPhotos,
     );
     notifyListeners();
   }
@@ -154,8 +210,8 @@ class AppDataService extends ChangeNotifier {
       title: 'Mobile App Marketplace UI & Escrow Integration',
       description: 'Need a Flutter specialist to build a clean marketplace feed with category pills and calendar scheduling.',
       category: 'Coding',
-      budget: 350.00,
-      budgetType: 'Fixed Escrow',
+      budget: 3500.00,
+      budgetType: 'Fixed Rate (₱)',
       clientName: 'Gian Christian Vitug',
       clientAvatar: '',
       isPhotoVerified: true,
@@ -173,8 +229,8 @@ class AppDataService extends ChangeNotifier {
       title: 'Esports Team Vector Logo & 3D Jersey Mascot',
       description: 'Looking for a verified graphic designer to create vector SVG assets and 3D character mockups for student tournament.',
       category: 'Design',
-      budget: 120.00,
-      budgetType: 'Fixed Escrow',
+      budget: 1800.00,
+      budgetType: 'Fixed Rate (₱)',
       clientName: 'Sofia Delgado',
       clientAvatar: '',
       isPhotoVerified: true,
@@ -192,8 +248,8 @@ class AppDataService extends ChangeNotifier {
       title: 'Calculus III Multi-Variable Prep (1-on-1 Session)',
       description: 'Need 3 hours of intensive exam review for partial derivatives and multiple integrals. Session scheduled via app calendar.',
       category: 'Tutoring',
-      budget: 60.00,
-      budgetType: 'Hourly Escrow',
+      budget: 850.00,
+      budgetType: 'Hourly (₱)',
       clientName: 'Dr. Aaron Vance',
       clientAvatar: '',
       isPhotoVerified: true,
@@ -211,8 +267,8 @@ class AppDataService extends ChangeNotifier {
       title: 'Research Paper Proofreading & Academic Formatting',
       description: 'Looking for a meticulous writer to proofread a 15-page computer science research paper in APA 7th format.',
       category: 'Writing',
-      budget: 80.00,
-      budgetType: 'Fixed Escrow',
+      budget: 1200.00,
+      budgetType: 'Fixed Rate (₱)',
       clientName: 'Patricia Lim',
       clientAvatar: '',
       isPhotoVerified: true,
@@ -259,7 +315,7 @@ class AppDataService extends ChangeNotifier {
       location: 'Quezon City',
       rating: 5.0,
       reviewsCount: 29,
-      rateOrBudget: '\$28/hr',
+      rateOrBudget: '₱400/hr',
       aboutMeInterests: ['💻 Python', '🌐 Web Apps', '🤖 Machine Learning', '📊 Data Analysis'],
       skillTags: ['#PYTHON', '#FASTAPI', '#REACT', '#POSTGRES'],
       portfolioPhotos: ['', '', ''],
@@ -282,7 +338,7 @@ class AppDataService extends ChangeNotifier {
       location: 'Manila',
       rating: 4.9,
       reviewsCount: 42,
-      rateOrBudget: '\$22/hr',
+      rateOrBudget: '₱350/hr',
       aboutMeInterests: ['🎨 Illustration', '🖌️ Concept Art', '🧊 3D Modeling', '🎮 Game Assets'],
       skillTags: ['#BLENDER', '#ILLUSTRATOR', '#PHOTOSHOP', '#3D'],
       portfolioPhotos: ['', '', ''],
@@ -305,7 +361,7 @@ class AppDataService extends ChangeNotifier {
       location: 'Taft, Manila',
       rating: 4.95,
       reviewsCount: 51,
-      rateOrBudget: '\$20/hr',
+      rateOrBudget: '₱300/hr',
       aboutMeInterests: ['📚 Calculus', '📐 Physics', '📈 Statistics', '🔬 Research'],
       skillTags: ['#CALCULUS', '#STATISTICS', '#PHYSICS', '#TUTORING'],
       portfolioPhotos: ['', ''],
@@ -328,7 +384,7 @@ class AppDataService extends ChangeNotifier {
       location: 'Loyola Heights',
       rating: 4.88,
       reviewsCount: 23,
-      rateOrBudget: '\$18/hr',
+      rateOrBudget: '₱250/hr',
       aboutMeInterests: ['✍️ Academic Writing', '🌐 Translation', '📑 Proofreading', '📖 Journalism'],
       skillTags: ['#WRITING', '#TRANSLATION', '#PROOFREADING', '#APA'],
       portfolioPhotos: ['', ''],

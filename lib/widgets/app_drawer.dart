@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/user_profile.dart';
+import '../models/commission_item.dart';
 import '../services/app_data_service.dart';
 import '../screens/post/post_commission_modal.dart';
 import '../screens/auth/sign_in_screen.dart';
@@ -19,6 +20,14 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = dataService.currentUser;
     final isTalent = user.role == UserRole.talent;
+
+    // Collect default and any dynamic custom categories from active commissions
+    final defaultCategories = ['Coding', 'Design', 'Tutoring', 'Writing', 'Translation', 'Tech Help'];
+    final dynamicCategories = dataService.commissions
+        .map((c) => c.category.trim())
+        .where((cat) => cat.isNotEmpty && !defaultCategories.contains(cat) && cat != 'All Skills')
+        .toSet()
+        .toList();
 
     return Drawer(
       backgroundColor: Colors.white,
@@ -48,6 +57,7 @@ class AppDrawer extends StatelessWidget {
                       children: [
                         PhotoPlaceholder.avatar(
                           radius: 22,
+                          imageUrl: user.avatarUrl,
                           icon: Icons.person_outline,
                         ),
                         const SizedBox(width: 12),
@@ -167,7 +177,7 @@ class AppDrawer extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.all(4),
                             decoration: const BoxDecoration(
-                              color: AppTheme.textMedium,
+                              color: AppTheme.primaryBlue,
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(Icons.add, color: Colors.white, size: 18),
@@ -187,7 +197,7 @@ class AppDrawer extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
 
-                  // Navigation Items
+                  // Functional Navigation Items
                   _buildMenuItem(
                     icon: Icons.account_circle_outlined,
                     iconColor: AppTheme.primaryBlue,
@@ -208,19 +218,30 @@ class AppDrawer extends StatelessWidget {
                     iconColor: AppTheme.campusVerifiedGreen,
                     title: 'ID Verification Status',
                     subtitle: 'Student ID & National ID',
-                    onTap: () => Navigator.pop(context),
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showIdVerificationDialog(context, user);
+                    },
                   ),
                   _buildMenuItem(
                     icon: Icons.history,
-                    iconColor: Colors.blue.shade700,
-                    title: 'Completed Escrow Contracts',
-                    onTap: () => Navigator.pop(context),
+                    iconColor: AppTheme.primaryBlue,
+                    title: 'Your Commissions & Contracts',
+                    subtitle: 'Manage your posted tasks',
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showCommissionsDialog(context, dataService);
+                    },
                   ),
                   _buildMenuItem(
                     icon: Icons.school_outlined,
                     iconColor: AppTheme.campusVerifiedGreen,
                     title: 'Campus Network (${user.schoolName})',
-                    onTap: () => Navigator.pop(context),
+                    subtitle: 'Batangas State University Hub',
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showCampusNetworkDialog(context, user, dataService);
+                    },
                   ),
 
                   // Skill Categories Section
@@ -235,12 +256,15 @@ class AppDrawer extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _buildCategoryItem('💻 Coding', dataService),
-                  _buildCategoryItem('🎨 Design', dataService),
-                  _buildCategoryItem('📚 Tutoring', dataService),
-                  _buildCategoryItem('✍️ Writing', dataService),
-                  _buildCategoryItem('🌐 Translation', dataService),
-                  _buildCategoryItem('🔧 Tech Help', dataService),
+                  _buildCategoryItem(context, '💻 Coding', dataService),
+                  _buildCategoryItem(context, '🎨 Design', dataService),
+                  _buildCategoryItem(context, '📚 Tutoring', dataService),
+                  _buildCategoryItem(context, '✍️ Writing', dataService),
+                  _buildCategoryItem(context, '🌐 Translation', dataService),
+                  _buildCategoryItem(context, '🔧 Tech Help', dataService),
+                  ...dynamicCategories.map(
+                    (cat) => _buildCategoryItem(context, '🏷️ $cat', dataService),
+                  ),
 
                   const Divider(height: 28),
 
@@ -273,17 +297,17 @@ class AppDrawer extends StatelessWidget {
               ),
             ),
 
-            // Bottom 100% Free Transparent Notice
+            // Bottom campus info notice
             Container(
               padding: const EdgeInsets.all(16),
               color: const Color(0xFFF8FAFC),
-              child: Row(
+              child: const Row(
                 children: [
-                  const Icon(Icons.verified_user, color: AppTheme.primaryBlue, size: 20),
-                  const SizedBox(width: 10),
-                  const Expanded(
+                  Icon(Icons.verified_user, color: AppTheme.primaryBlue, size: 20),
+                  SizedBox(width: 10),
+                  Expanded(
                     child: Text(
-                      'CommissionHub is 100% Free.\nBlank photo placeholders for DB connection.',
+                      'CommissionHub • Batangas State University\nSafe & verified campus student commission marketplace.',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppTheme.textMedium,
@@ -300,7 +324,7 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
-  Widget _buildCategoryItem(String label, AppDataService service) {
+  Widget _buildCategoryItem(BuildContext context, String label, AppDataService service) {
     final cleanCategory = label.split(' ').sublist(1).join(' ');
     final isSelected = service.selectedCategory == cleanCategory;
 
@@ -317,6 +341,7 @@ class AppDrawer extends StatelessWidget {
       ),
       trailing: isSelected ? const Icon(Icons.check, size: 16, color: AppTheme.primaryBlue) : null,
       onTap: () {
+        Navigator.pop(context);
         service.setCategory(cleanCategory);
       },
     );
@@ -352,6 +377,358 @@ class AppDrawer extends StatelessWidget {
           ? Text(subtitle, style: const TextStyle(fontSize: 11, color: AppTheme.textLight))
           : null,
       onTap: onTap,
+    );
+  }
+
+  // DIALOG 1: ID Verification Status
+  void _showIdVerificationDialog(BuildContext context, UserProfile user) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: const BoxDecoration(
+                color: Color(0xFFDCFCE7),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.verified, color: AppTheme.campusVerifiedGreen, size: 22),
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'ID Verification Status',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.school, size: 18, color: AppTheme.primaryBlue),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          user.schoolName,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text('VERIFIED', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.campusVerifiedGreen)),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Student ID / SR-Code:', style: TextStyle(fontSize: 12, color: AppTheme.textMedium)),
+                      Text(
+                        user.idVerification.idNumber.isNotEmpty ? user.idVerification.idNumber : 'BSU-2022-83910',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('National ID Status:', style: TextStyle(fontSize: 12, color: AppTheme.textMedium)),
+                      Text('Validated (PhilSys)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.campusVerifiedGreen)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Your campus identity is fully verified. You can post commission tasks, apply to student projects, and receive direct payments safely.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textMedium, height: 1.4),
+            ),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryBlue,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // DIALOG 2: Your Commissions & Completed Contracts
+  void _showCommissionsDialog(BuildContext context, AppDataService service) {
+    final user = service.currentUser;
+    final userCommissions = service.commissions.where((c) {
+      return user.name.isNotEmpty && c.clientName.trim().toLowerCase() == user.name.trim().toLowerCase();
+    }).toList();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: const BoxDecoration(
+                color: Color(0xFFEFF6FF),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.history, color: AppTheme.primaryBlue, size: 22),
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'Your Commissions',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: userCommissions.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.assignment_outlined, size: 48, color: Color(0xFFCBD5E1)),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'No Commissions Posted Yet',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Post your first commission task to connect with campus talents!',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: AppTheme.textMedium),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryBlue,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.add, size: 16, color: Colors.white),
+                        label: const Text('Post a Commission (₱)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            backgroundColor: Colors.transparent,
+                            builder: (_) => PostCommissionModal(dataService: service),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                )
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: userCommissions.length,
+                  itemBuilder: (context, i) {
+                    final item = userCommissions[i];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.blueLight,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  item.category.toUpperCase(),
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+                                ),
+                              ),
+                              Text(
+                                '₱${item.budget.toStringAsFixed(0)}',
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            item.title,
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.description,
+                            style: const TextStyle(fontSize: 11.5, color: AppTheme.textMedium),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Deadline: ${item.deadline}', style: const TextStyle(fontSize: 11, color: AppTheme.textLight)),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text('OPEN', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFFB45309))),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryBlue,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // DIALOG 3: Campus Network
+  void _showCampusNetworkDialog(BuildContext context, UserProfile user, AppDataService service) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+        title: const Row(
+          children: [
+            Icon(Icons.school, color: AppTheme.campusVerifiedGreen, size: 24),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Campus Network Hub',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Batangas State University',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'The National Engineering University • Active Campus Hub',
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textMedium),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Connected Campuses:',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+            ),
+            const SizedBox(height: 6),
+            const Text('• Pablo Borbon (Main I)\n• Alangilan (Main II)\n• Lipa City Campus\n• JPLPC Malvar\n• ARASOF Nasugbu\n• Rosario & San Juan Campuses',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.textMedium, height: 1.45)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.people_outline, size: 16, color: AppTheme.primaryBlue),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${service.talents.length + 1} Verified Students • ${service.commissions.length} Open Commissions',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              service.setCategory('All Skills');
+            },
+            child: const Text('View All Campus Gigs'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryBlue,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
     );
   }
 }
