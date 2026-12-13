@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../theme/app_theme.dart';
 import '../../services/app_data_service.dart';
 import '../../widgets/photo_placeholder.dart';
@@ -7,10 +8,7 @@ import 'chat_detail_screen.dart';
 class MessagesScreen extends StatelessWidget {
   final AppDataService dataService;
 
-  const MessagesScreen({
-    super.key,
-    required this.dataService,
-  });
+  const MessagesScreen({super.key, required this.dataService});
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +23,7 @@ class MessagesScreen extends StatelessWidget {
             backgroundColor: Colors.white,
             elevation: 0,
             title: const Text(
-              'Messages & Escrow',
+              'Project conversations',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: AppTheme.textDark,
@@ -44,16 +42,27 @@ class MessagesScreen extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.chat_bubble_outline, size: 54, color: Colors.grey.shade400),
+                      Icon(
+                        Icons.chat_bubble_outline,
+                        size: 54,
+                        color: Colors.grey.shade400,
+                      ),
                       const SizedBox(height: 12),
                       const Text(
                         'No messages yet',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textDark,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
                         'Messages related to commission tasks will appear here.',
-                        style: TextStyle(fontSize: 13, color: AppTheme.textMedium),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppTheme.textMedium,
+                        ),
                       ),
                     ],
                   ),
@@ -61,11 +70,18 @@ class MessagesScreen extends StatelessWidget {
               : ListView.separated(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   itemCount: conversations.length,
-                  separatorBuilder: (_, __) => const Divider(indent: 76, height: 1, color: Color(0xFFF0F2F5)),
+                  separatorBuilder: (_, __) => const Divider(
+                    indent: 76,
+                    height: 1,
+                    color: Color(0xFFF0F2F5),
+                  ),
                   itemBuilder: (context, index) {
                     final conv = conversations[index];
                     return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
                       onTap: () {
                         Navigator.push(
                           context,
@@ -95,7 +111,11 @@ class MessagesScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(Icons.verified, color: AppTheme.primaryBlue, size: 14),
+                          const Icon(
+                            Icons.verified,
+                            color: AppTheme.primaryBlue,
+                            size: 14,
+                          ),
                         ],
                       ),
                       subtitle: Padding(
@@ -104,8 +124,12 @@ class MessagesScreen extends StatelessWidget {
                           conv.lastMessage,
                           style: TextStyle(
                             fontSize: 13,
-                            color: conv.isYourMove ? AppTheme.textDark : AppTheme.textMedium,
-                            fontWeight: conv.isYourMove ? FontWeight.w600 : FontWeight.normal,
+                            color: conv.isYourMove
+                                ? AppTheme.textDark
+                                : AppTheme.textMedium,
+                            fontWeight: conv.isYourMove
+                                ? FontWeight.w600
+                                : FontWeight.normal,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -117,12 +141,18 @@ class MessagesScreen extends StatelessWidget {
                         children: [
                           Text(
                             conv.lastMessageTime,
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade400),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade400,
+                            ),
                           ),
                           if (conv.escrowAmount != null) ...[
                             const SizedBox(height: 4),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppTheme.escrowVaultBg,
                                 borderRadius: BorderRadius.circular(8),

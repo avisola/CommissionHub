@@ -34,6 +34,7 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
   Uint8List? _referenceImageBytes;
   String _referenceImageUrl = '';
   bool _isUploadingImage = false;
+  bool _isSubmitting = false;
 
   final List<String> _commonCategories = [
     'Coding',
@@ -85,10 +86,8 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
     }
   }
 
-  void _submitCommission() {
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
+  Future<void> _submitCommission() async {
+    if (!(_formKey.currentState?.validate() ?? false) || _isSubmitting) return;
 
     final title = _titleController.text.trim();
     final budget = double.tryParse(_budgetController.text.trim().replaceAll(',', '')) ?? 1000.0;
@@ -107,6 +106,7 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
 
     final newCommission = CommissionItem(
       id: 'comm_${DateTime.now().millisecondsSinceEpoch}',
+      clientId: widget.dataService.currentUser.id,
       title: title,
       description: description.isEmpty
           ? 'Campus commission task posted on CommissionHub with direct mutual agreement.'
@@ -131,15 +131,26 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
       isEscrowGuaranteed: true,
     );
 
-    widget.dataService.addCommission(newCommission);
-    Navigator.pop(context);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('🎉 Commission posted! Listed under "$finalCategory" for ₱${budget.toStringAsFixed(0)}.'),
-        backgroundColor: AppTheme.primaryBlue,
-      ),
-    );
+    setState(() => _isSubmitting = true);
+    try {
+      await widget.dataService.addCommission(newCommission, deadline: _selectedDeadline);
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Commission posted under "$finalCategory" for ₱${budget.toStringAsFixed(0)}.'),
+          backgroundColor: AppTheme.primaryBlue,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not post this commission: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -546,7 +557,7 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
                             color: Colors.white,
                           ),
                         ),
-                        onPressed: _submitCommission,
+                        onPressed: _isSubmitting ? null : _submitCommission,
                       ),
                     ),
                     const SizedBox(height: 16),

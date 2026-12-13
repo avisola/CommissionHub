@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
-import '../../widgets/photo_placeholder.dart';
-import '../main_screen.dart';
 import 'sign_up_screen.dart';
+import 'phone_auth_screen.dart';
 
 class SignInScreen extends StatefulWidget {
   final AppDataService dataService;
@@ -20,9 +19,10 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'xia@commissionhub.ph');
-  final _passwordController = TextEditingController(text: 'password123');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
   UserRole _selectedRole = UserRole.talent;
 
   @override
@@ -32,41 +32,65 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
-  void _handleSignIn() {
-    if (_formKey.currentState?.validate() ?? false) {
-      widget.dataService.signIn(
+  Future<void> _handleSignIn() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await widget.dataService.signIn(
         email: _emailController.text.trim(),
-        password: _passwordController.text.trim(),
+        password: _passwordController.text,
       );
       widget.dataService.setRole(_selectedRole);
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => MainScreen(dataService: widget.dataService),
-        ),
-      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sign in failed: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  void _quickAccess(UserRole role) {
-    widget.dataService.setRole(role);
-    widget.dataService.signIn(
-      email: role == UserRole.talent ? 'talent@commissionhub.ph' : 'client@commissionhub.ph',
-      password: 'password',
-    );
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => MainScreen(dataService: widget.dataService),
+  Future<void> _forgotPassword() async {
+    final controller = TextEditingController(text: _emailController.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset your password'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(labelText: 'Account email'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Send link')),
+        ],
       ),
     );
+    controller.dispose();
+    if (email == null || email.isEmpty) return;
+    try {
+      await widget.dataService.sendPasswordReset(email);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('If the account exists, a password reset link has been sent.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send reset email: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.backgroundLight,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -106,7 +130,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  '100% Free Campus Commission & Escrow Platform',
+                  'Campus gigs, creative talent, and direct student agreements',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
@@ -223,7 +247,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
                 // Email field
                 const Text(
-                  'Email or Username',
+                  'Email address',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textDark),
                 ),
                 const SizedBox(height: 6),
@@ -232,7 +256,7 @@ class _SignInScreenState extends State<SignInScreen> {
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.email_outlined, size: 20),
-                    hintText: 'Enter your email',
+                    hintText: 'you@campus.edu.ph',
                     filled: true,
                     fillColor: const Color(0xFFF8FAFC),
                     border: OutlineInputBorder(
@@ -244,7 +268,12 @@ class _SignInScreenState extends State<SignInScreen> {
                       borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                     ),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter your email' : null,
+                  validator: (v) {
+                    final email = v?.trim() ?? '';
+                    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
+                        ? null
+                        : 'Enter a valid email address';
+                  },
                 ),
                 const SizedBox(height: 16),
 
@@ -285,7 +314,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () {},
+                    onPressed: _forgotPassword,
                     child: const Text('Forgot Password?', style: TextStyle(fontSize: 12.5)),
                   ),
                 ),
@@ -302,18 +331,36 @@ class _SignInScreenState extends State<SignInScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    onPressed: _handleSignIn,
-                    child: const Text(
-                      'Sign In',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
+                    onPressed: _isSubmitting ? null : _handleSignIn,
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Text(
+                            'Sign In',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PhoneAuthScreen(
+                                dataService: widget.dataService,
+                                role: _selectedRole,
+                              ),
+                            ),
+                          ),
+                  icon: const Icon(Icons.sms_outlined),
+                  label: const Text('Sign in with SMS code'),
+                ),
+                const SizedBox(height: 12),
 
                 // Don't have an account? Sign Up link
                 Row(
@@ -344,42 +391,6 @@ class _SignInScreenState extends State<SignInScreen> {
                   ],
                 ),
 
-                const Divider(height: 32),
-
-                // Quick direct demo access
-                const Text(
-                  'Quick Demo Access',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textLight),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        icon: const Icon(Icons.person_outline, size: 16),
-                        label: const Text('Enter as Talent', style: TextStyle(fontSize: 12)),
-                        onPressed: () => _quickAccess(UserRole.talent),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        icon: const Icon(Icons.business_outlined, size: 16),
-                        label: const Text('Enter as Client', style: TextStyle(fontSize: 12)),
-                        onPressed: () => _quickAccess(UserRole.client),
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ),
           ),

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
@@ -7,25 +9,36 @@ import '../../services/supabase_service.dart';
 import '../../widgets/photo_placeholder.dart';
 import '../../widgets/image_viewer_dialog.dart';
 import '../main_screen.dart';
+import 'phone_auth_screen.dart';
 
 class CreateProfileScreen extends StatefulWidget {
   final AppDataService dataService;
+  final String? email;
+  final String? phone;
+  final String? password;
   final String fullName;
   final int age;
   final String birthday;
   final String idType;
   final String idNumber;
+  final Uint8List? idFrontBytes;
+  final Uint8List? idBackBytes;
   final UserRole role;
   final List<String> interests;
 
   const CreateProfileScreen({
     super.key,
     required this.dataService,
+    required this.email,
+    required this.phone,
+    required this.password,
     required this.fullName,
     required this.age,
     required this.birthday,
     required this.idType,
     required this.idNumber,
+    required this.idFrontBytes,
+    required this.idBackBytes,
     required this.role,
     required this.interests,
   });
@@ -38,8 +51,12 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   final _formKey = GlobalKey<FormState>();
 
   // Required School / University name
-  final _schoolNameController = TextEditingController(text: 'Batangas State University');
-  final _titleController = TextEditingController(text: 'Flutter & UI/UX Developer');
+  final _schoolNameController = TextEditingController(
+    text: 'Batangas State University',
+  );
+  final _titleController = TextEditingController(
+    text: 'Flutter & UI/UX Developer',
+  );
   final _bioController = TextEditingController(
     text: 'Student at Batangas State University. Passionate about software development, UI design, and verified campus commissions.',
   );
@@ -49,6 +66,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   Uint8List? _avatarBytes;
   String _uploadedAvatarUrl = '';
   bool _isUploadingAvatar = false;
+  bool _isSavingProfile = false;
 
   // Supabase Portfolio Upload State
   final List<Uint8List?> _portfolioBytesList = [null, null, null];
@@ -73,7 +91,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     {'name': 'Working Student', 'icon': Icons.work_history_outlined},
     {'name': 'Employed Full-Time', 'icon': Icons.business_center_outlined},
     {'name': 'Employed Part-Time', 'icon': Icons.timelapse_outlined},
-    {'name': 'Self-Employed / Freelancer', 'icon': Icons.laptop_chromebook_outlined},
+    {
+      'name': 'Self-Employed / Freelancer',
+      'icon': Icons.laptop_chromebook_outlined,
+    },
     {'name': 'Seeking Opportunities', 'icon': Icons.person_search_outlined},
   ];
 
@@ -83,7 +104,8 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   void initState() {
     super.initState();
     _selectedSchoolLevel = _schoolLevels[0]['name'];
-    _selectedEmploymentStatus = _employmentStatuses[1]['name']; // Working Student
+    _selectedEmploymentStatus =
+        _employmentStatuses[1]['name']; // Working Student
   }
 
   @override
@@ -133,19 +155,29 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     // Prompt for a caption
     String caption = '';
     if (mounted) {
-      final controller = TextEditingController(text: 'Featured Project #${index + 1}');
+      final controller = TextEditingController(
+        text: 'Featured Project #${index + 1}',
+      );
       final entered = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Add a Caption / Prompt', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Add a Caption / Prompt',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
           content: TextField(
             controller: controller,
             autofocus: true,
             maxLines: 2,
             decoration: InputDecoration(
-              hintText: 'e.g. Hopefully you\'re also really into RESIDENT EVILLLLLL',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              hintText:
+                  'e.g. Hopefully you\'re also really into RESIDENT EVILLLLLL',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
               filled: true,
               fillColor: const Color(0xFFF8FAFC),
             ),
@@ -158,10 +190,18 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primaryBlue,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-              child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              child: const Text(
+                'Save',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),
@@ -174,7 +214,8 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       _portfolioCaptions[index] = caption;
     });
 
-    final filename = 'portfolio_${index}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final filename =
+        'portfolio_${index}_${DateTime.now().millisecondsSinceEpoch}.jpg';
     final url = await SupabaseService().uploadImage(
       bucketName: 'portfolio',
       filePath: filename,
@@ -198,22 +239,13 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   }
 
   Future<void> _finishProfile() async {
-    if (!(_formKey.currentState?.validate() ?? false)) {
+    if (!(_formKey.currentState?.validate() ?? false) || _isSavingProfile)
       return;
-    }
+    setState(() => _isSavingProfile = true);
 
-    // 1. Update local AppDataService
-    widget.dataService.signUp(
-      fullName: widget.fullName,
-      age: widget.age,
-      birthday: widget.birthday,
-      idType: widget.idType,
-      idNumber: widget.idNumber,
-      interests: widget.interests,
-      role: widget.role,
-    );
-
-    final validPortfolioUrls = _portfolioUrls.where((u) => u.isNotEmpty).toList();
+    final validPortfolioUrls = _portfolioUrls
+        .where((u) => u.isNotEmpty)
+        .toList();
 
     widget.dataService.completeProfile(
       schoolLevel: _selectedSchoolLevel,
@@ -222,7 +254,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       title: _titleController.text.trim(),
       bio: _bioController.text.trim(),
       rateOrBudget: _rateController.text.trim(),
-      portfolioPhotos: validPortfolioUrls.isNotEmpty ? validPortfolioUrls : null,
+      portfolioPhotos: validPortfolioUrls.isNotEmpty
+          ? validPortfolioUrls
+          : null,
     );
 
     // Cache local bytes and captions for instant rendering
@@ -242,11 +276,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       widget.dataService.currentUser = widget.dataService.currentUser.copyWith(
         avatarUrl: _uploadedAvatarUrl,
       );
-      widget.dataService.notifyListeners();
+      widget.dataService.notifyDataChanged();
     }
 
-    // 2. Save profile record to Supabase Database 'profiles' table
-    await SupabaseService().saveProfile({
+    final profile = {
       'full_name': widget.fullName,
       'age': widget.age,
       'birthday': widget.birthday,
@@ -259,17 +292,77 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       'bio': _bioController.text.trim(),
       'rate_or_budget': _rateController.text.trim(),
       'about_me_interests': widget.interests,
+      'skill_tags': widget.dataService.currentUser.skillTags,
       'id_type': widget.idType,
       'id_number': widget.idNumber,
+      'id_front_url': '',
+      'id_back_url': '',
       'portfolio_urls': _portfolioUrls.where((u) => u.isNotEmpty).toList(),
       'portfolio_captions': _portfolioCaptions,
-      'is_verified': true,
-    });
+    };
 
-    if (mounted) {
+    try {
+      if (widget.phone != null) {
+        await widget.dataService.requestPhoneSignUpCode(
+          phone: widget.phone!,
+          profile: profile,
+        );
+        if (!mounted) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PhoneAuthScreen(
+              dataService: widget.dataService,
+              role: widget.role,
+              phone: widget.phone,
+              isSignUp: true,
+              idFrontBytes: widget.idFrontBytes,
+              idBackBytes: widget.idBackBytes,
+            ),
+          ),
+        );
+        return;
+      }
+
+      final authenticated = await widget.dataService.registerAccount(
+        email: widget.email!,
+        password: widget.password!,
+        profile: profile,
+      );
+      if (!mounted) return;
+      if (!authenticated) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Check your email to confirm your account, then sign in and upload your ID from your profile.',
+            ),
+          ),
+        );
+        Navigator.popUntil(context, (route) => route.isFirst);
+        return;
+      }
+      try {
+        final identity = await SupabaseService().uploadIdentityDocuments(
+          frontBytes: widget.idFrontBytes,
+          backBytes: widget.idBackBytes,
+        );
+        if (identity.isNotEmpty) {
+          await widget.dataService.savePrivateIdentityDocuments(identity);
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Account created, but ID upload failed: $error'),
+            ),
+          );
+        }
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Welcome to CommissionHub, ${widget.fullName}! Profile saved to Supabase.'),
+          content: Text(
+            'Welcome to CommissionHub, ${widget.fullName}! Your profile is saved.',
+          ),
           backgroundColor: AppTheme.primaryBlue,
         ),
       );
@@ -281,6 +374,17 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         ),
         (route) => false,
       );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not create your account: $error'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingProfile = false);
     }
   }
 
@@ -331,7 +435,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                             else
                               PhotoPlaceholder.avatar(
                                 radius: 46,
-                                icon: _isUploadingAvatar ? Icons.sync : Icons.camera_alt_outlined,
+                                icon: _isUploadingAvatar
+                                    ? Icons.sync
+                                    : Icons.camera_alt_outlined,
                               ),
                             Positioned(
                               bottom: 0,
@@ -356,7 +462,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       Text(
                         _isUploadingAvatar
                             ? 'Uploading to Supabase...'
-                            : (_avatarBytes != null ? 'Photo uploaded ✅' : 'Tap to upload Profile Picture'),
+                            : (_avatarBytes != null
+                                  ? 'Photo uploaded ✅'
+                                  : 'Tap to upload Profile Picture'),
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -365,7 +473,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       ),
                       const Text(
                         '(Saves to Supabase Storage: avatars bucket)',
-                        style: TextStyle(fontSize: 11, color: AppTheme.textLight),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textLight,
+                        ),
                       ),
                     ],
                   ),
@@ -375,11 +486,19 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 // 1. CHOOSE SCHOOL SECTION (ALL SCHOOL LEVELS)
                 Row(
                   children: [
-                    const Icon(Icons.school, size: 20, color: AppTheme.primaryBlue),
+                    const Icon(
+                      Icons.school,
+                      size: 20,
+                      color: AppTheme.primaryBlue,
+                    ),
                     const SizedBox(width: 8),
                     const Text(
                       'Choose School Level *',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textDark,
+                      ),
                     ),
                   ],
                 ),
@@ -403,12 +522,19 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       onTap: () => setState(() => _selectedSchoolLevel = name),
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
-                          color: isSelected ? AppTheme.blueLight : const Color(0xFFF8FAFC),
+                          color: isSelected
+                              ? AppTheme.blueLight
+                              : const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isSelected ? AppTheme.primaryBlue : const Color(0xFFE2E8F0),
+                            color: isSelected
+                                ? AppTheme.primaryBlue
+                                : const Color(0xFFE2E8F0),
                             width: isSelected ? 1.5 : 1.0,
                           ),
                         ),
@@ -418,15 +544,21 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                             Icon(
                               icon,
                               size: 16,
-                              color: isSelected ? AppTheme.primaryBlue : AppTheme.textMedium,
+                              color: isSelected
+                                  ? AppTheme.primaryBlue
+                                  : AppTheme.textMedium,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               name,
                               style: TextStyle(
                                 fontSize: 13,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                color: isSelected ? AppTheme.primaryBlue : AppTheme.textDark,
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? AppTheme.primaryBlue
+                                    : AppTheme.textDark,
                               ),
                             ),
                           ],
@@ -440,11 +572,19 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 // 2. REQUIRED TEXT FIELD TO MANUALLY INPUT SCHOOL OR UNIVERSITY NAME
                 Row(
                   children: [
-                    const Icon(Icons.account_balance, size: 20, color: AppTheme.primaryBlue),
+                    const Icon(
+                      Icons.account_balance,
+                      size: 20,
+                      color: AppTheme.primaryBlue,
+                    ),
                     const SizedBox(width: 8),
                     const Text(
                       'School or University Name *',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textDark,
+                      ),
                     ),
                   ],
                 ),
@@ -483,11 +623,19 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 // 3. WORKING / EMPLOYMENT STATUS OPTION
                 Row(
                   children: [
-                    const Icon(Icons.work, size: 20, color: AppTheme.primaryBlue),
+                    const Icon(
+                      Icons.work,
+                      size: 20,
+                      color: AppTheme.primaryBlue,
+                    ),
                     const SizedBox(width: 8),
                     const Text(
                       'Employment / Working Status *',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textDark,
+                      ),
                     ),
                   ],
                 ),
@@ -514,18 +662,23 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       ),
                       label: Text(name),
                       selected: isSelected,
-                      onSelected: (_) => setState(() => _selectedEmploymentStatus = name),
+                      onSelected: (_) =>
+                          setState(() => _selectedEmploymentStatus = name),
                       selectedColor: AppTheme.primaryBlue,
                       labelStyle: TextStyle(
                         fontSize: 12.5,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
                         color: isSelected ? Colors.white : AppTheme.textDark,
                       ),
                       backgroundColor: const Color(0xFFF8FAFC),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                         side: BorderSide(
-                          color: isSelected ? AppTheme.primaryBlue : const Color(0xFFE2E8F0),
+                          color: isSelected
+                              ? AppTheme.primaryBlue
+                              : const Color(0xFFE2E8F0),
                         ),
                       ),
                     );
@@ -536,13 +689,19 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 // Professional Headline & Bio
                 const Text(
                   'Professional Title & Bio',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textDark,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _titleController,
                   decoration: InputDecoration(
-                    labelText: isTalent ? 'Talent Title / Primary Skill' : 'Client Organization / Title',
+                    labelText: isTalent
+                        ? 'Talent Title / Primary Skill'
+                        : 'Client Organization / Title',
                     prefixIcon: const Icon(Icons.badge_outlined, size: 20),
                     filled: true,
                     fillColor: const Color(0xFFF8FAFC),
@@ -573,7 +732,11 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 if (isTalent) ...[
                   const Text(
                     'Portfolio Work (Supabase Storage)',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textDark,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   const Text(
@@ -635,7 +798,11 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                                           color: Colors.black.withOpacity(0.6),
                                           shape: BoxShape.circle,
                                         ),
-                                        child: const Icon(Icons.zoom_in, size: 14, color: Colors.white),
+                                        child: const Icon(
+                                          Icons.zoom_in,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -663,15 +830,24 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       ),
                       elevation: 0,
                     ),
-                    onPressed: _finishProfile,
-                    child: const Text(
-                      'Complete Profile & Save to Supabase',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
+                    onPressed: _isSavingProfile ? null : _finishProfile,
+                    child: _isSavingProfile
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Create Account & Save Profile',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 28),

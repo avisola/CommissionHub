@@ -18,6 +18,7 @@ class ChatMessage {
 
 class ChatConversation {
   final String id;
+  final String? otherUserId;
   final String otherUserName;
   final String otherUserAvatar;
   final bool isVerified;
@@ -33,6 +34,7 @@ class ChatConversation {
 
   ChatConversation({
     required this.id,
+    this.otherUserId,
     required this.otherUserName,
     required this.otherUserAvatar,
     required this.isVerified,

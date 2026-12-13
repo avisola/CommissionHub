@@ -1,12 +1,11 @@
 {
-    "name": "commission_hub",
-    "short_name": "commission_hub",
+    "name": "CommissionHub",
+    "short_name": "CommissionHub",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F7F5F1",
+    "theme_color": "#5B4BDB",
+    "description": "The campus commission marketplace for student talent and projects.",
     "prefer_related_applications": false,
     "icons": [
         {

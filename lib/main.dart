@@ -5,6 +5,7 @@ import 'theme/app_theme.dart';
 import 'services/app_data_service.dart';
 import 'screens/main_screen.dart';
 import 'screens/auth/sign_in_screen.dart';
+import 'screens/auth/reset_password_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,9 +45,13 @@ class _CommissionHubAppState extends State<CommissionHubApp> {
           title: 'CommissionHub',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
-          home: _dataService.isAuthenticated
-              ? MainScreen(dataService: _dataService)
-              : SignInScreen(dataService: _dataService),
+          home: _dataService.isLoading
+              ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+              : _dataService.isPasswordRecovery
+                  ? ResetPasswordScreen(dataService: _dataService)
+                  : _dataService.isAuthenticated
+                  ? MainScreen(dataService: _dataService)
+                  : SignInScreen(dataService: _dataService),
         );
       },
     );

@@ -6,7 +6,6 @@ import '../../widgets/photo_placeholder.dart';
 import '../../widgets/verified_badge.dart';
 import '../../widgets/image_viewer_dialog.dart';
 import '../../services/supabase_service.dart';
-import '../auth/sign_in_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileViewScreen extends StatelessWidget {
@@ -16,6 +15,47 @@ class ProfileViewScreen extends StatelessWidget {
     super.key,
     required this.dataService,
   });
+
+  Future<bool> _saveProfile(BuildContext context, Map<String, dynamic> profile) async {
+    try {
+      await SupabaseService().saveProfile(profile);
+      return true;
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Profile could not be saved: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _uploadIdentityDocuments(BuildContext context) async {
+    final service = SupabaseService();
+    final frontBytes = await service.pickImage();
+    if (frontBytes == null || !context.mounted) return;
+    final backBytes = await service.pickImage();
+    if (backBytes == null || !context.mounted) return;
+
+    try {
+      final paths = await service.uploadIdentityDocuments(
+        frontBytes: frontBytes,
+        backBytes: backBytes,
+      );
+      await dataService.savePrivateIdentityDocuments(paths);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ID documents saved to your private account storage.')),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('ID documents could not be uploaded: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    }
+  }
 
   Future<void> _uploadAvatar(BuildContext context) async {
     final bytes = await SupabaseService().pickImage();
@@ -39,11 +79,12 @@ class ProfileViewScreen extends StatelessWidget {
 
     if (url != null) {
       dataService.currentUser = dataService.currentUser.copyWith(avatarUrl: url);
-      dataService.notifyListeners();
-      await SupabaseService().saveProfile({
+      dataService.notifyDataChanged();
+      final saved = await _saveProfile(context, {
         'full_name': dataService.currentUser.name,
         'avatar_url': url,
       });
+      if (!saved) return;
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -116,10 +157,11 @@ class ProfileViewScreen extends StatelessWidget {
 
     if (newCaption != null) {
       dataService.setPortfolioCaption(index, newCaption);
-      await SupabaseService().saveProfile({
+      final saved = await _saveProfile(context, {
         'full_name': dataService.currentUser.name,
         'portfolio_captions': dataService.currentUser.portfolioCaptions,
       });
+      if (!saved) return;
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -236,13 +278,14 @@ class ProfileViewScreen extends StatelessWidget {
       updatedList[index] = url;
 
       dataService.currentUser = dataService.currentUser.copyWith(portfolioPhotos: updatedList);
-      dataService.notifyListeners();
+      dataService.notifyDataChanged();
 
-      await SupabaseService().saveProfile({
+      final saved = await _saveProfile(context, {
         'full_name': dataService.currentUser.name,
         'portfolio_urls': updatedList.where((u) => u.isNotEmpty).toList(),
         'portfolio_captions': dataService.currentUser.portfolioCaptions,
       });
+      if (!saved) return;
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -326,15 +369,8 @@ class ProfileViewScreen extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.logout, color: AppTheme.textDark, size: 22),
                 tooltip: 'Sign Out',
-                onPressed: () {
-                  dataService.signOut();
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => SignInScreen(dataService: dataService),
-                    ),
-                    (route) => false,
-                  );
+                onPressed: () async {
+                  await dataService.signOut();
                 },
               ),
               const SizedBox(width: 8),
@@ -345,6 +381,37 @@ class ProfileViewScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (!user.isCampusVerified)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.blueLight,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppTheme.blueBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Campus verification',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                        ),
+                        const SizedBox(height: 5),
+                        const Text(
+                          'Your ID files are stored privately and only available to your account.',
+                          style: TextStyle(fontSize: 12, color: AppTheme.textMedium),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () => _uploadIdentityDocuments(context),
+                          icon: const Icon(Icons.verified_user_outlined),
+                          label: const Text('Upload ID documents'),
+                        ),
+                      ],
+                    ),
+                  ),
                 // Top Identity Card
                 Container(
                   padding: const EdgeInsets.all(18),

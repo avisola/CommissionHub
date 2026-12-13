@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
-import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
 import '../../services/supabase_service.dart';
 import '../../widgets/photo_placeholder.dart';
@@ -138,20 +137,28 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
 
     widget.dataService.currentUser = updatedUser;
-    widget.dataService.notifyListeners();
+    widget.dataService.notifyDataChanged();
 
-    // Sync to Supabase Database
-    await SupabaseService().saveProfile({
-      'full_name': updatedUser.name,
-      'school_name': updatedUser.schoolName,
-      'school_level': updatedUser.schoolLevel,
-      'employment_status': updatedUser.employmentStatus,
-      'title': updatedUser.title,
-      'bio': updatedUser.bio,
-      'rate_or_budget': updatedUser.rateOrBudget,
-      'about_me_interests': updatedUser.aboutMeInterests,
-      'avatar_url': updatedUser.avatarUrl,
-    });
+    try {
+      await SupabaseService().saveProfile({
+        'full_name': updatedUser.name,
+        'school_name': updatedUser.schoolName,
+        'school_level': updatedUser.schoolLevel,
+        'employment_status': updatedUser.employmentStatus,
+        'title': updatedUser.title,
+        'bio': updatedUser.bio,
+        'rate_or_budget': updatedUser.rateOrBudget,
+        'about_me_interests': updatedUser.aboutMeInterests,
+        'avatar_url': updatedUser.avatarUrl,
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Profile could not be saved: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+      return;
+    }
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

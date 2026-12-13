@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/user_profile.dart';
-import '../models/commission_item.dart';
 import '../services/app_data_service.dart';
 import '../screens/post/post_commission_modal.dart';
-import '../screens/auth/sign_in_screen.dart';
 import '../screens/auth/sign_up_screen.dart';
 import 'photo_placeholder.dart';
 
@@ -281,16 +279,9 @@ class AppDrawer extends StatelessWidget {
                         color: Colors.redAccent,
                       ),
                     ),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(context);
-                      dataService.signOut();
-                      Navigator.pushAndRemoveUntil(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SignInScreen(dataService: dataService),
-                        ),
-                        (route) => false,
-                      );
+                      await dataService.signOut();
                     },
                   ),
                 ],

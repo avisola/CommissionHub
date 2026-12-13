@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,9 +16,7 @@ class SupabaseService {
     try {
       final picker = ImagePicker();
       // On Web, omitting maxWidth/maxHeight/imageQuality avoids canvas resize failures
-      final image = await picker.pickImage(
-        source: ImageSource.gallery,
-      );
+      final image = await picker.pickImage(source: ImageSource.gallery);
       if (image == null) return null;
       return await image.readAsBytes();
     } catch (e) {
@@ -78,21 +77,36 @@ class SupabaseService {
     // Automatically match the bucket name created in user's Supabase dashboard
     // (e.g. 'avatar' vs 'avatars', 'portfolio' vs 'portfolios', 'id-document' vs 'id-documents')
     final List<String> candidateBuckets = [
-      if (bucketName == 'avatars' || bucketName == 'avatar') ...['avatar', 'avatars']
-      else if (bucketName == 'id-documents' || bucketName == 'id-document') ...['id-document', 'id-documents']
-      else if (bucketName == 'portfolio' || bucketName == 'portfolios') ...['portfolio', 'portfolios']
-      else if (bucketName == 'commissions' || bucketName == 'commission') ...['commissions', 'commission']
-      else bucketName,
+      if (bucketName == 'avatars' || bucketName == 'avatar') ...[
+        'avatar',
+        'avatars',
+      ] else if (bucketName == 'id-documents' ||
+          bucketName == 'id-document') ...[
+        'id-document',
+        'id-documents',
+      ] else if (bucketName == 'portfolio' || bucketName == 'portfolios') ...[
+        'portfolio',
+        'portfolios',
+      ] else if (bucketName == 'commissions' || bucketName == 'commission') ...[
+        'commissions',
+        'commission',
+      ] else
+        bucketName,
     ];
 
     Object? lastError;
 
     for (final bucket in candidateBuckets) {
       try {
-        await client.storage.from(bucket).uploadBinary(
+        await client.storage
+            .from(bucket)
+            .uploadBinary(
               filePath,
               bytes,
-              fileOptions: FileOptions(upsert: true, contentType: effectiveContentType),
+              fileOptions: FileOptions(
+                upsert: true,
+                contentType: effectiveContentType,
+              ),
             );
 
         // Get the downloadable public URL
@@ -109,26 +123,56 @@ class SupabaseService {
     return null;
   }
 
+  Future<Map<String, String>> uploadIdentityDocuments({
+    Uint8List? frontBytes,
+    Uint8List? backBytes,
+  }) async {
+    final userId = client.auth.currentUser?.id;
+    if (userId == null)
+      throw const AuthException('Sign in before uploading identity documents.');
+
+    final uploaded = <String, String>{};
+    for (final entry in <String, Uint8List?>{
+      'front': frontBytes,
+      'back': backBytes,
+    }.entries) {
+      final bytes = entry.value;
+      if (bytes == null) continue;
+
+      final path =
+          '$userId/id_${entry.key}_${DateTime.now().millisecondsSinceEpoch}';
+      await client.storage
+          .from('commissionhub-id-documents')
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              upsert: true,
+              contentType: detectMimeType(bytes),
+            ),
+          );
+      uploaded['id_${entry.key}_url'] = path;
+    }
+    return uploaded;
+  }
+
   // Save profile data into PostgreSQL table
   Future<bool> saveProfile(Map<String, dynamic> profileData) async {
-    try {
-      await client.from('profiles').upsert(profileData);
-      debugPrint('Profile saved to Supabase successfully: $profileData');
-      return true;
-    } catch (e) {
-      debugPrint('Save profile error: $e');
-      return false;
-    }
+    final user = client.auth.currentUser;
+    if (user == null)
+      throw const AuthException('Sign in before saving a profile.');
+    await client.from('profiles').upsert({...profileData, 'id': user.id});
+    return true;
   }
 
   // Fetch current user profile
   Future<Map<String, dynamic>?> fetchProfile(String userId) async {
-    try {
-      final response = await client.from('profiles').select().eq('id', userId).maybeSingle();
-      return response;
-    } catch (e) {
-      debugPrint('Fetch profile error: $e');
-      return null;
-    }
+    return client
+        .from('profiles')
+        .select(
+          'id,full_name,age,birthday,role,avatar_url,school_level,school_name,employment_status,title,bio,rate_or_budget,about_me_interests,skill_tags,portfolio_urls,portfolio_captions,is_verified,rating,reviews_count,created_at',
+        )
+        .eq('id', userId)
+        .maybeSingle();
   }
 }

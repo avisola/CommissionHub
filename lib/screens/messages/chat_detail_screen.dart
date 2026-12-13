@@ -21,13 +21,28 @@ class ChatDetailScreen extends StatefulWidget {
 
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
   final TextEditingController _messageController = TextEditingController();
+  late final Stream<List<Map<String, dynamic>>> _messageStream;
 
-  void _sendMessage() {
+  @override
+  void initState() {
+    super.initState();
+    _messageStream = widget.dataService.watchMessages(widget.conversation.id);
+  }
+
+  Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
-    widget.dataService.sendMessage(widget.conversation.id, text);
-    _messageController.clear();
+    try {
+      await widget.dataService.sendMessage(widget.conversation.id, text);
+      _messageController.clear();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Message could not be sent: $error'), backgroundColor: Colors.red.shade700),
+        );
+      }
+    }
   }
 
   void _releaseEscrow() {
@@ -57,12 +72,16 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
   }
 
   @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.dataService,
       builder: (context, _) {
-        final messages = widget.conversation.messages;
-
         return Scaffold(
           backgroundColor: Colors.white,
           appBar: AppBar(
@@ -193,12 +212,36 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
               // Chat Messages List
               Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final msg = messages[index];
-                    return _buildMessageBubble(msg);
+                child: StreamBuilder<List<Map<String, dynamic>>>(
+                  stream: _messageStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Center(child: Text('Could not load messages: ${snapshot.error}'));
+                    }
+                    if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                    final rows = snapshot.data!;
+                    if (rows.isEmpty) {
+                      return const Center(child: Text('Say hello and start the project conversation.'));
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: rows.length,
+                      itemBuilder: (context, index) {
+                        final row = rows[index];
+                        final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '');
+                        final timestamp = createdAt == null
+                            ? ''
+                            : TimeOfDay.fromDateTime(createdAt.toLocal()).format(context);
+                        return _buildMessageBubble(
+                          ChatMessage(
+                            id: row['id'].toString(),
+                            text: row['body']?.toString() ?? '',
+                            isMe: row['sender_id'] == widget.dataService.currentUser.id,
+                            timestamp: timestamp,
+                          ),
+                        );
+                      },
+                    );
                   },
                 ),
               ),
