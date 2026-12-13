@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,6 +8,14 @@ class SupabaseService {
   SupabaseService._internal();
 
   SupabaseClient get client => Supabase.instance.client;
+
+  String userImagePath(String filename) {
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const AuthException('Sign in before uploading an image.');
+    }
+    return '$userId/$filename';
+  }
 
   // Pick an image from device gallery
   Future<Uint8List?> pickImage() async {
@@ -51,7 +57,7 @@ class SupabaseService {
   }
 
   // Upload image to Supabase Storage
-  Future<String?> uploadImage({
+  Future<String> uploadImage({
     required String bucketName,
     required String filePath,
     required Uint8List bytes,
@@ -66,7 +72,7 @@ class SupabaseService {
   }
 
   // Upload picture to Supabase Storage and get public URL
-  Future<String?> uploadPicture({
+  Future<String> uploadPicture({
     required String bucketName,
     required String filePath,
     required Uint8List bytes,
@@ -78,8 +84,8 @@ class SupabaseService {
     // (e.g. 'avatar' vs 'avatars', 'portfolio' vs 'portfolios', 'id-document' vs 'id-documents')
     final List<String> candidateBuckets = [
       if (bucketName == 'avatars' || bucketName == 'avatar') ...[
-        'avatar',
         'avatars',
+        'avatar',
       ] else if (bucketName == 'id-documents' ||
           bucketName == 'id-document') ...[
         'id-document',
@@ -119,8 +125,9 @@ class SupabaseService {
       }
     }
 
-    debugPrint('All bucket upload attempts failed. Last error: $lastError');
-    return null;
+    throw StateError(
+      'Image upload to "$bucketName" failed. Last storage error: $lastError',
+    );
   }
 
   Future<Map<String, String>> uploadIdentityDocuments({
@@ -128,8 +135,9 @@ class SupabaseService {
     Uint8List? backBytes,
   }) async {
     final userId = client.auth.currentUser?.id;
-    if (userId == null)
+    if (userId == null) {
       throw const AuthException('Sign in before uploading identity documents.');
+    }
 
     final uploaded = <String, String>{};
     for (final entry in <String, Uint8List?>{
@@ -159,9 +167,13 @@ class SupabaseService {
   // Save profile data into PostgreSQL table
   Future<bool> saveProfile(Map<String, dynamic> profileData) async {
     final user = client.auth.currentUser;
-    if (user == null)
+    if (user == null) {
       throw const AuthException('Sign in before saving a profile.');
-    await client.from('profiles').upsert({...profileData, 'id': user.id});
+    }
+    await client.rpc(
+      'update_own_profile',
+      params: {'p_profile_data': profileData},
+    );
     return true;
   }
 

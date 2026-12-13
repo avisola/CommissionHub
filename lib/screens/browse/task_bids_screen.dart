@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/commission_bid.dart';
 import '../../models/commission_item.dart';
+import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
 import '../../theme/app_theme.dart';
+import '../profile/public_profile_screen.dart';
 import '../../widgets/photo_placeholder.dart';
 
 class TaskBidsScreen extends StatefulWidget {
@@ -23,12 +25,19 @@ class TaskBidsScreen extends StatefulWidget {
 class _TaskBidsScreenState extends State<TaskBidsScreen> {
   late Stream<List<CommissionBid>> _bids;
   bool _hasReviewed = false;
+  final TextEditingController _reviewController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _bids = widget.dataService.watchBids(widget.task.id);
     _checkReview();
+  }
+
+  @override
+  void dispose() {
+    _reviewController.dispose();
+    super.dispose();
   }
 
   Future<void> _checkReview() async {
@@ -70,6 +79,34 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
   }
 
   Future<void> _completeProject(CommissionBid bid) async {
+    if (widget.dataService.currentRole != UserRole.client) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Switch to Client Mode to complete this project.'),
+        ),
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('End this commission?'),
+        content: const Text(
+          'This will mark the accepted project as completed. You can rate the talent right after.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep working'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Yes, end commission'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
       await widget.dataService.markBidCompleted(bid);
       if (!mounted) return;
@@ -88,18 +125,18 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
 
   Future<void> _writeReview(CommissionBid bid) async {
     var rating = 5;
-    final controller = TextEditingController();
+    _reviewController.clear();
     final review = await showDialog<(int, String)>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('How did the project go?'),
+          title: const Text('Rate this commission'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Your review helps verified campus talent build a trusted reputation.',
+                'Rate the talent and leave an optional note to help others judge their reliability.',
               ),
               const SizedBox(height: 14),
               Row(
@@ -119,7 +156,7 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
                 }),
               ),
               TextField(
-                controller: controller,
+                controller: _reviewController,
                 maxLines: 3,
                 maxLength: 400,
                 decoration: const InputDecoration(
@@ -134,20 +171,23 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
               child: const Text('Later'),
             ),
             FilledButton(
-              onPressed: () =>
-                  Navigator.pop(context, (rating, controller.text.trim())),
+              onPressed: () => Navigator.pop(context, (
+                rating,
+                _reviewController.text.trim(),
+              )),
               child: const Text('Post review'),
             ),
           ],
         ),
       ),
     );
-    controller.dispose();
     if (review == null) return;
     try {
       await widget.dataService.submitReview(
         taskId: bid.taskId,
-        revieweeId: bid.talentId,
+        revieweeId: widget.dataService.currentRole == UserRole.client
+            ? bid.talentId
+            : (widget.task.clientId ?? ''),
         rating: review.$1,
         comment: review.$2,
       );
@@ -234,8 +274,9 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
                     child: Text('Could not load proposals: ${snapshot.error}'),
                   );
                 }
-                if (!snapshot.hasData)
+                if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
+                }
                 final bids = snapshot.data!;
                 if (bids.isEmpty) {
                   return const Center(
@@ -247,7 +288,7 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
                   itemCount: bids.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final bid = bids[index];
                     return _BidCard(
@@ -256,6 +297,15 @@ class _TaskBidsScreenState extends State<TaskBidsScreen> {
                       onDecline: () => _setStatus(bid, 'declined'),
                       onComplete: () => _completeProject(bid),
                       onReview: () => _writeReview(bid),
+                      onViewProfile: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PublicProfileScreen(
+                            userId: bid.talentId,
+                            dataService: widget.dataService,
+                          ),
+                        ),
+                      ),
                       hasReviewed: _hasReviewed,
                     );
                   },
@@ -275,6 +325,7 @@ class _BidCard extends StatelessWidget {
   final VoidCallback onDecline;
   final VoidCallback onComplete;
   final VoidCallback onReview;
+  final VoidCallback onViewProfile;
   final bool hasReviewed;
 
   const _BidCard({
@@ -283,6 +334,7 @@ class _BidCard extends StatelessWidget {
     required this.onDecline,
     required this.onComplete,
     required this.onReview,
+    required this.onViewProfile,
     required this.hasReviewed,
   });
 
@@ -306,9 +358,22 @@ class _BidCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      bid.talentName,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    TextButton(
+                      onPressed: onViewProfile,
+                      style: TextButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        bid.talentName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textDark,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
                     ),
                     Text(
                       bid.campusName,
@@ -357,7 +422,7 @@ class _BidCard extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: onComplete,
                 icon: const Icon(Icons.check_circle_outline),
-                label: const Text('Mark project complete'),
+                label: const Text('End commission'),
               ),
             )
           else
@@ -379,7 +444,7 @@ class _BidCard extends StatelessWidget {
                 if (bid.status == 'completed' && !hasReviewed)
                   TextButton(
                     onPressed: onReview,
-                    child: const Text('Leave review'),
+                    child: const Text('Rate this talent'),
                   ),
                 if (bid.status == 'completed' && hasReviewed)
                   const Text(

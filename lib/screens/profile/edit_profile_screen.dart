@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../services/app_data_service.dart';
 import '../../services/supabase_service.dart';
@@ -80,33 +80,39 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _handleUploadAvatar() async {
     final bytes = await SupabaseService().pickImage();
-    if (bytes != null) {
-      widget.dataService.setAvatarLocalBytes(bytes);
-      setState(() {
-        _avatarBytes = bytes;
-        _isUploadingAvatar = true;
-      });
-
+    if (bytes == null || !mounted) return;
+    setState(() {
+      _avatarBytes = bytes;
+      _isUploadingAvatar = true;
+    });
+    try {
       final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
       final url = await SupabaseService().uploadImage(
         bucketName: 'avatars',
-        filePath: filename,
+        filePath: SupabaseService().userImagePath(filename),
         bytes: bytes,
       );
 
+      if (!mounted) return;
       setState(() {
         _isUploadingAvatar = false;
-        _uploadedAvatarUrl = url ?? '';
+        _uploadedAvatarUrl = url;
       });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Avatar uploaded to Supabase Storage!'),
-            backgroundColor: AppTheme.primaryBlue,
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Photo uploaded. Save your profile to keep it.'),
+          backgroundColor: AppTheme.primaryBlue,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isUploadingAvatar = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Profile photo could not be uploaded: $error'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
   }
 
@@ -136,9 +142,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       avatarUrl: _uploadedAvatarUrl.isNotEmpty ? _uploadedAvatarUrl : user.avatarUrl,
     );
 
-    widget.dataService.currentUser = updatedUser;
-    widget.dataService.notifyDataChanged();
-
     try {
       await SupabaseService().saveProfile({
         'full_name': updatedUser.name,
@@ -160,6 +163,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
 
+    widget.dataService.currentUser = updatedUser;
+    widget.dataService.notifyDataChanged();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

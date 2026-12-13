@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
@@ -59,49 +59,68 @@ class ProfileViewScreen extends StatelessWidget {
 
   Future<void> _uploadAvatar(BuildContext context) async {
     final bytes = await SupabaseService().pickImage();
-    if (bytes == null) return;
-
-    // 1. Instant local display
+    if (bytes == null || !context.mounted) return;
     dataService.setAvatarLocalBytes(bytes);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Avatar updated! Uploading to Supabase Storage...')),
+    try {
+      final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final url = await SupabaseService().uploadImage(
+        bucketName: 'avatars',
+        filePath: SupabaseService().userImagePath(filename),
+        bytes: bytes,
       );
-    }
-
-    // 2. Upload to Supabase Storage
-    final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final url = await SupabaseService().uploadImage(
-      bucketName: 'avatar',
-      filePath: filename,
-      bytes: bytes,
-    );
-
-    if (url != null) {
-      dataService.currentUser = dataService.currentUser.copyWith(avatarUrl: url);
-      dataService.notifyDataChanged();
       final saved = await _saveProfile(context, {
         'full_name': dataService.currentUser.name,
         'avatar_url': url,
       });
-      if (!saved) return;
+      if (!saved) {
+        dataService.clearAvatarLocalBytes();
+        return;
+      }
+      dataService.currentUser = dataService.currentUser.copyWith(avatarUrl: url);
+      dataService.notifyDataChanged();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Avatar uploaded and updated in Supabase!'),
+            content: Text('Profile photo saved to your account.'),
             backgroundColor: AppTheme.primaryBlue,
           ),
         );
       }
-    } else {
+    } catch (error) {
+      dataService.clearAvatarLocalBytes();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Avatar displayed! To sync with Supabase cloud, run the Storage SQL policy in Supabase.'),
-            backgroundColor: Colors.orange,
+          SnackBar(
+            content: Text('Profile photo could not be saved: $error'),
+            backgroundColor: Colors.red.shade700,
           ),
         );
       }
+    }
+  }
+
+  Future<void> _removePortfolioItem(BuildContext context, int index) async {
+    final photos = List<String>.from(dataService.currentUser.portfolioPhotos);
+    final captions = List<String>.from(dataService.currentUser.portfolioCaptions);
+    while (photos.length <= index) {
+      photos.add('');
+    }
+    while (captions.length <= index) {
+      captions.add('');
+    }
+    photos[index] = '';
+    captions[index] = '';
+    final saved = await _saveProfile(context, {
+      'full_name': dataService.currentUser.name,
+      'portfolio_urls': photos,
+      'portfolio_captions': captions,
+    });
+    if (!saved) return;
+    dataService.removePortfolioItem(index);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Portfolio sample removed.')),
+      );
     }
   }
 
@@ -239,10 +258,6 @@ class ProfileViewScreen extends StatelessWidget {
       }
     }
 
-    // 1. Instant local render
-    dataService.setPortfolioBytes(index, bytes);
-    dataService.setPortfolioCaption(index, caption);
-
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -262,47 +277,54 @@ class ProfileViewScreen extends StatelessWidget {
       );
     }
 
-    // 2. Upload to Supabase Storage
-    final filename = 'portfolio_${DateTime.now().millisecondsSinceEpoch}_$index.jpg';
-    final url = await SupabaseService().uploadImage(
-      bucketName: 'portfolio',
-      filePath: filename,
-      bytes: bytes,
-    );
-
-    if (url != null) {
+    try {
+      final filename = 'portfolio_${DateTime.now().millisecondsSinceEpoch}_$index.jpg';
+      final url = await SupabaseService().uploadImage(
+        bucketName: 'portfolio',
+        filePath: SupabaseService().userImagePath(filename),
+        bytes: bytes,
+      );
       final updatedList = List<String>.from(dataService.currentUser.portfolioPhotos);
       while (updatedList.length <= index) {
         updatedList.add('');
       }
       updatedList[index] = url;
-
-      dataService.currentUser = dataService.currentUser.copyWith(portfolioPhotos: updatedList);
-      dataService.notifyDataChanged();
-
+      final captions = List<String>.from(
+        dataService.currentUser.portfolioCaptions,
+      );
+      while (captions.length <= index) {
+        captions.add('');
+      }
+      captions[index] = caption;
       final saved = await _saveProfile(context, {
         'full_name': dataService.currentUser.name,
-        'portfolio_urls': updatedList.where((u) => u.isNotEmpty).toList(),
-        'portfolio_captions': dataService.currentUser.portfolioCaptions,
+        'portfolio_urls': updatedList,
+        'portfolio_captions': captions,
       });
       if (!saved) return;
-
+      dataService.currentUser = dataService.currentUser.copyWith(
+        portfolioPhotos: updatedList,
+        portfolioCaptions: captions,
+      );
+      dataService.setPortfolioBytes(index, bytes);
+      dataService.setPortfolioCaption(index, caption);
       if (context.mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Sample #${index + 1} synced with Supabase Storage!'),
+            content: Text('Sample #${index + 1} saved to your profile.'),
             backgroundColor: AppTheme.primaryBlue,
           ),
         );
       }
-    } else {
+    } catch (error) {
+      dataService.clearPortfolioBytes(index);
       if (context.mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sample displayed locally! To save to Supabase cloud, run the Storage SQL policy in Supabase.'),
-            backgroundColor: Colors.orange,
+          SnackBar(
+            content: Text('Portfolio sample could not be saved: $error'),
+            backgroundColor: Colors.red.shade700,
           ),
         );
       }
@@ -421,7 +443,7 @@ class ProfileViewScreen extends StatelessWidget {
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.02),
+                        color: Colors.black.withValues(alpha: 0.02),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -841,7 +863,7 @@ class ProfileViewScreen extends StatelessWidget {
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.03),
+                            color: Colors.black.withValues(alpha: 0.03),
                             blurRadius: 10,
                             offset: const Offset(0, 3),
                           ),
@@ -944,7 +966,7 @@ class ProfileViewScreen extends StatelessWidget {
                                 },
                                 onDelete: () {
                                   Navigator.pop(context);
-                                  dataService.removePortfolioItem(i);
+                                  _removePortfolioItem(context, i);
                                 },
                               );
                             },
@@ -969,7 +991,7 @@ class ProfileViewScreen extends StatelessWidget {
                                                 width: double.infinity,
                                                 height: 340,
                                                 fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) => const Center(
+                                                errorBuilder: (_, _, _) => const Center(
                                                   child: Icon(Icons.broken_image, size: 48, color: Colors.white54),
                                                 ),
                                               )
@@ -986,7 +1008,7 @@ class ProfileViewScreen extends StatelessWidget {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withOpacity(0.65),
+                                      color: Colors.black.withValues(alpha: 0.65),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
                                     child: const Row(
@@ -1015,7 +1037,7 @@ class ProfileViewScreen extends StatelessWidget {
                                     children: [
                                       Container(
                                         decoration: BoxDecoration(
-                                          color: Colors.black.withOpacity(0.55),
+                                          color: Colors.black.withValues(alpha: 0.55),
                                           shape: BoxShape.circle,
                                         ),
                                         child: IconButton(
@@ -1027,18 +1049,14 @@ class ProfileViewScreen extends StatelessWidget {
                                       const SizedBox(width: 6),
                                       Container(
                                         decoration: BoxDecoration(
-                                          color: Colors.black.withOpacity(0.55),
+                                          color: Colors.black.withValues(alpha: 0.55),
                                           shape: BoxShape.circle,
                                         ),
                                         child: IconButton(
                                           icon: const Icon(Icons.delete_outline, color: Colors.white, size: 18),
                                           tooltip: 'Delete Sample',
-                                          onPressed: () {
-                                            dataService.removePortfolioItem(i);
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Sample removed.')),
-                                            );
-                                          },
+                                          onPressed: () =>
+                                              _removePortfolioItem(context, i),
                                         ),
                                       ),
                                     ],
@@ -1120,7 +1138,7 @@ class ProfileViewScreen extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.015),
+            color: Colors.black.withValues(alpha: 0.015),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),

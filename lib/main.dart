@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'theme/app_theme.dart';
@@ -19,8 +19,8 @@ Future<void> main() async {
 
   // Initialize Supabase with your project URL and publishable key
   await Supabase.initialize(
-    url: 'https://bjkxyulhbndmloviprbi.supabase.co',
-    anonKey: 'sb_publishable_W7v5alSOwtOq7_XWxLEROA_dok0k7EO',
+    url: 'https://jwojkatlkzkyvhrxsirc.supabase.co',
+    anonKey: 'sb_publishable_RcP5T5RC4P77GpsaElHJug_q4lrwtHK',
   );
 
   runApp(const CommissionHubApp());

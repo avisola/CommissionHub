@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../models/commission_item.dart';
 import '../../services/app_data_service.dart';
@@ -57,30 +57,43 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
 
   Future<void> _pickReferenceImage() async {
     final bytes = await SupabaseService().pickImage();
-    if (bytes == null) return;
+    if (bytes == null || !mounted) return;
 
     setState(() {
       _referenceImageBytes = bytes;
       _isUploadingImage = true;
     });
 
-    final filename = 'commission_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final url = await SupabaseService().uploadImage(
-      bucketName: 'commissions',
-      filePath: filename,
-      bytes: bytes,
-    );
-
-    setState(() {
-      _isUploadingImage = false;
-      _referenceImageUrl = url ?? '';
-    });
-
-    if (mounted) {
+    try {
+      final storage = SupabaseService();
+      final filename = 'commission_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final url = await storage.uploadImage(
+        bucketName: 'commissions',
+        filePath: storage.userImagePath(filename),
+        bytes: bytes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isUploadingImage = false;
+        _referenceImageUrl = url;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Reference attachment uploaded!'),
+          content: Text('Reference image saved.'),
           backgroundColor: AppTheme.primaryBlue,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isUploadingImage = false;
+        _referenceImageBytes = null;
+        _referenceImageUrl = '';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Reference image could not be uploaded: $error'),
+          backgroundColor: Colors.red.shade700,
         ),
       );
     }
@@ -488,7 +501,7 @@ class _PostCommissionModalState extends State<PostCommissionModal> {
                             right: 8,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.65),
+                                color: Colors.black.withValues(alpha: 0.65),
                                 shape: BoxShape.circle,
                               ),
                               child: IconButton(

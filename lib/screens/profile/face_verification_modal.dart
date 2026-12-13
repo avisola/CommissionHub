@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../services/app_data_service.dart';
 
@@ -155,7 +155,7 @@ class _FaceVerificationModalState extends State<FaceVerificationModal> {
                     border: Border.all(
                       color: _isSuccess
                           ? AppTheme.escrowGreen
-                          : (_isScanning ? AppTheme.primaryBlue : Colors.white.withOpacity(0.6)),
+                          : (_isScanning ? AppTheme.primaryBlue : Colors.white.withValues(alpha: 0.6)),
                       width: 3,
                     ),
                   ),
@@ -188,7 +188,7 @@ class _FaceVerificationModalState extends State<FaceVerificationModal> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.7),
+                      color: Colors.black.withValues(alpha: 0.7),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -216,7 +216,7 @@ class _FaceVerificationModalState extends State<FaceVerificationModal> {
             decoration: BoxDecoration(
               color: AppTheme.blueSurface,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.blueBorder.withOpacity(0.5)),
+              border: Border.all(color: AppTheme.blueBorder.withValues(alpha: 0.5)),
             ),
             child: const Row(
               children: [

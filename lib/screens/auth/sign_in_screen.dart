@@ -1,17 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
 import '../../services/app_data_service.dart';
 import 'sign_up_screen.dart';
-import 'phone_auth_screen.dart';
 
 class SignInScreen extends StatefulWidget {
   final AppDataService dataService;
 
-  const SignInScreen({
-    super.key,
-    required this.dataService,
-  });
+  const SignInScreen({super.key, required this.dataService});
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -44,7 +41,10 @@ class _SignInScreenState extends State<SignInScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sign in failed: $error'), backgroundColor: Colors.red.shade700),
+          SnackBar(
+            content: Text('Sign in failed: $error'),
+            backgroundColor: Colors.red.shade700,
+          ),
         );
       }
     } finally {
@@ -53,7 +53,9 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _forgotPassword() async {
-    final controller = TextEditingController(text: _emailController.text.trim());
+    final controller = TextEditingController(
+      text: _emailController.text.trim(),
+    );
     final email = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -64,8 +66,14 @@ class _SignInScreenState extends State<SignInScreen> {
           decoration: const InputDecoration(labelText: 'Account email'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Send link')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Send link'),
+          ),
         ],
       ),
     );
@@ -75,13 +83,20 @@ class _SignInScreenState extends State<SignInScreen> {
       await widget.dataService.sendPasswordReset(email);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('If the account exists, a password reset link has been sent.')),
+          const SnackBar(
+            content: Text(
+              'If the account exists, a password reset link has been sent.',
+            ),
+          ),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not send reset email: $error'), backgroundColor: Colors.red.shade700),
+          SnackBar(
+            content: Text('Could not send reset email: $error'),
+            backgroundColor: Colors.red.shade700,
+          ),
         );
       }
     }
@@ -132,10 +147,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 const Text(
                   'Campus gigs, creative talent, and direct student agreements',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: AppTheme.textMedium,
-                  ),
+                  style: TextStyle(fontSize: 13.5, color: AppTheme.textMedium),
                 ),
                 const SizedBox(height: 32),
 
@@ -150,17 +162,20 @@ class _SignInScreenState extends State<SignInScreen> {
                     children: [
                       Expanded(
                         child: InkWell(
-                          onTap: () => setState(() => _selectedRole = UserRole.talent),
+                          onTap: () =>
+                              setState(() => _selectedRole = UserRole.talent),
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             decoration: BoxDecoration(
-                              color: _selectedRole == UserRole.talent ? Colors.white : Colors.transparent,
+                              color: _selectedRole == UserRole.talent
+                                  ? Colors.white
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
                               boxShadow: _selectedRole == UserRole.talent
                                   ? [
                                       BoxShadow(
-                                        color: Colors.black.withOpacity(0.06),
+                                        color: Colors.black.withValues(alpha: 0.06),
                                         blurRadius: 4,
                                         offset: const Offset(0, 1),
                                       ),
@@ -173,15 +188,21 @@ class _SignInScreenState extends State<SignInScreen> {
                                 Icon(
                                   Icons.work_outline,
                                   size: 18,
-                                  color: _selectedRole == UserRole.talent ? AppTheme.primaryBlue : AppTheme.textMedium,
+                                  color: _selectedRole == UserRole.talent
+                                      ? AppTheme.primaryBlue
+                                      : AppTheme.textMedium,
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
                                   'Talent Mode',
                                   style: TextStyle(
                                     fontSize: 13.5,
-                                    fontWeight: _selectedRole == UserRole.talent ? FontWeight.bold : FontWeight.w500,
-                                    color: _selectedRole == UserRole.talent ? AppTheme.primaryBlue : AppTheme.textMedium,
+                                    fontWeight: _selectedRole == UserRole.talent
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                    color: _selectedRole == UserRole.talent
+                                        ? AppTheme.primaryBlue
+                                        : AppTheme.textMedium,
                                   ),
                                 ),
                               ],
@@ -191,17 +212,20 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                       Expanded(
                         child: InkWell(
-                          onTap: () => setState(() => _selectedRole = UserRole.client),
+                          onTap: () =>
+                              setState(() => _selectedRole = UserRole.client),
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             decoration: BoxDecoration(
-                              color: _selectedRole == UserRole.client ? Colors.white : Colors.transparent,
+                              color: _selectedRole == UserRole.client
+                                  ? Colors.white
+                                  : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
                               boxShadow: _selectedRole == UserRole.client
                                   ? [
                                       BoxShadow(
-                                        color: Colors.black.withOpacity(0.06),
+                                        color: Colors.black.withValues(alpha: 0.06),
                                         blurRadius: 4,
                                         offset: const Offset(0, 1),
                                       ),
@@ -214,15 +238,21 @@ class _SignInScreenState extends State<SignInScreen> {
                                 Icon(
                                   Icons.business_center_outlined,
                                   size: 18,
-                                  color: _selectedRole == UserRole.client ? AppTheme.primaryBlue : AppTheme.textMedium,
+                                  color: _selectedRole == UserRole.client
+                                      ? AppTheme.primaryBlue
+                                      : AppTheme.textMedium,
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
                                   'Client Mode',
                                   style: TextStyle(
                                     fontSize: 13.5,
-                                    fontWeight: _selectedRole == UserRole.client ? FontWeight.bold : FontWeight.w500,
-                                    color: _selectedRole == UserRole.client ? AppTheme.primaryBlue : AppTheme.textMedium,
+                                    fontWeight: _selectedRole == UserRole.client
+                                        ? FontWeight.bold
+                                        : FontWeight.w500,
+                                    color: _selectedRole == UserRole.client
+                                        ? AppTheme.primaryBlue
+                                        : AppTheme.textMedium,
                                   ),
                                 ),
                               ],
@@ -240,7 +270,10 @@ class _SignInScreenState extends State<SignInScreen> {
                         ? 'Sign in as Talent to browse open tasks, apply, and earn with escrow protection.'
                         : 'Sign in as Client to hire verified campus talent and post commission tasks.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: AppTheme.textLight),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textLight,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -248,7 +281,11 @@ class _SignInScreenState extends State<SignInScreen> {
                 // Email field
                 const Text(
                   'Email address',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textDark,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
@@ -280,7 +317,11 @@ class _SignInScreenState extends State<SignInScreen> {
                 // Password field
                 const Text(
                   'Password',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textDark,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
@@ -290,10 +331,13 @@ class _SignInScreenState extends State<SignInScreen> {
                     prefixIcon: const Icon(Icons.lock_outline, size: 20),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                        _obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
                         size: 20,
                       ),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                     ),
                     hintText: 'Enter your password',
                     filled: true,
@@ -307,7 +351,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
                     ),
                   ),
-                  validator: (v) => (v == null || v.isEmpty) ? 'Please enter your password' : null,
+                  validator: (v) => (v == null || v.isEmpty)
+                      ? 'Please enter your password'
+                      : null,
                 ),
                 const SizedBox(height: 10),
 
@@ -315,7 +361,10 @@ class _SignInScreenState extends State<SignInScreen> {
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: _forgotPassword,
-                    child: const Text('Forgot Password?', style: TextStyle(fontSize: 12.5)),
+                    child: const Text(
+                      'Forgot Password?',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -336,46 +385,111 @@ class _SignInScreenState extends State<SignInScreen> {
                         ? const SizedBox(
                             width: 22,
                             height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                           )
                         : const Text(
                             'Sign In',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
                           ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => PhoneAuthScreen(
-                                dataService: widget.dataService,
-                                role: _selectedRole,
-                              ),
-                            ),
-                          ),
-                  icon: const Icon(Icons.sms_outlined),
-                  label: const Text('Sign in with SMS code'),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        'OR TRY THE SAMPLE ACCOUNTS',
+                        style: TextStyle(
+                          color: AppTheme.textMedium,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider()),
+                  ],
                 ),
-                const SizedBox(height: 12),
-
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => widget.dataService.enterDemoMode(
+                                UserRole.talent,
+                              ),
+                        icon: const Icon(Icons.person_outline_rounded),
+                        label: const Text(
+                          'Talent demo\nDemo Talent 01',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primaryBlue,
+                          side: const BorderSide(color: AppTheme.blueBorder),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => widget.dataService.enterDemoMode(
+                                UserRole.client,
+                              ),
+                        icon: const Icon(Icons.business_center_outlined),
+                        label: const Text(
+                          'Client demo\nDemo Client 01',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primaryBlue,
+                          side: const BorderSide(color: AppTheme.blueBorder),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Local sample accounts — no real Supabase sign-in or sync.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 10.5, color: AppTheme.textMedium),
+                ),
+                const SizedBox(height: 8),
                 // Don't have an account? Sign Up link
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Text(
                       "Don't have an account?",
-                      style: TextStyle(color: AppTheme.textMedium, fontSize: 13.5),
+                      style: TextStyle(
+                        color: AppTheme.textMedium,
+                        fontSize: 13.5,
+                      ),
                     ),
                     TextButton(
                       onPressed: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => SignUpScreen(dataService: widget.dataService),
+                            builder: (_) =>
+                                SignUpScreen(dataService: widget.dataService),
                           ),
                         );
                       },
@@ -390,7 +504,6 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                   ],
                 ),
-
               ],
             ),
           ),

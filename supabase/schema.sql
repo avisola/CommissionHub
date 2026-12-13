@@ -4,6 +4,47 @@
 create extension if not exists pgcrypto;
 
 insert into storage.buckets (id, name, public)
+values
+  ('avatars', 'avatars', true),
+  ('portfolio', 'portfolio', true),
+  ('commissions', 'commissions', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Public can view CommissionHub images" on storage.objects;
+create policy "Public can view CommissionHub images" on storage.objects
+for select to public using (
+  bucket_id in ('avatars', 'portfolio', 'commissions')
+);
+
+drop policy if exists "Users upload their CommissionHub images" on storage.objects;
+create policy "Users upload their CommissionHub images" on storage.objects
+for insert to authenticated with check (
+  bucket_id in ('avatars', 'portfolio', 'commissions')
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users update their CommissionHub images" on storage.objects;
+create policy "Users update their CommissionHub images" on storage.objects
+for update to authenticated using (
+  bucket_id in ('avatars', 'portfolio', 'commissions')
+  and (storage.foldername(name))[1] = auth.uid()::text
+) with check (
+  bucket_id in ('avatars', 'portfolio', 'commissions')
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users delete their CommissionHub images" on storage.objects;
+create policy "Users delete their CommissionHub images" on storage.objects
+for delete to authenticated using (
+  bucket_id in ('avatars', 'portfolio', 'commissions')
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+insert into storage.buckets (id, name, public)
+values ('messages', 'messages', false)
+on conflict (id) do update set public = false;
+
+insert into storage.buckets (id, name, public)
 values ('commissionhub-id-documents', 'commissionhub-id-documents', false)
 on conflict (id) do update set public = false;
 
@@ -74,6 +115,55 @@ alter table public.profiles add column if not exists rating numeric(3,2) not nul
 alter table public.profiles add column if not exists reviews_count integer not null default 0;
 alter table public.profiles add column if not exists created_at timestamptz not null default now();
 
+create or replace function public.update_own_profile(p_profile_data jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in before saving a profile';
+  end if;
+  if p_profile_data is null or jsonb_typeof(p_profile_data) <> 'object' then
+    raise exception 'Profile data must be a JSON object';
+  end if;
+
+  update public.profiles
+  set full_name = coalesce(p_profile_data->>'full_name', full_name),
+      avatar_url = coalesce(p_profile_data->>'avatar_url', avatar_url),
+      school_level = coalesce(p_profile_data->>'school_level', school_level),
+      school_name = coalesce(p_profile_data->>'school_name', school_name),
+      employment_status = coalesce(p_profile_data->>'employment_status', employment_status),
+      title = coalesce(p_profile_data->>'title', title),
+      bio = coalesce(p_profile_data->>'bio', bio),
+      rate_or_budget = coalesce(p_profile_data->>'rate_or_budget', rate_or_budget),
+      about_me_interests = case
+        when p_profile_data ? 'about_me_interests'
+        then array(select jsonb_array_elements_text(p_profile_data->'about_me_interests'))
+        else about_me_interests
+      end,
+      portfolio_urls = case
+        when p_profile_data ? 'portfolio_urls'
+        then array(select jsonb_array_elements_text(p_profile_data->'portfolio_urls'))
+        else portfolio_urls
+      end,
+      portfolio_captions = case
+        when p_profile_data ? 'portfolio_captions'
+        then array(select jsonb_array_elements_text(p_profile_data->'portfolio_captions'))
+        else portfolio_captions
+      end
+  where id = auth.uid();
+
+  if not found then
+    raise exception 'Profile not found for the signed-in user';
+  end if;
+end;
+$$;
+
+revoke all on function public.update_own_profile(jsonb) from public;
+grant execute on function public.update_own_profile(jsonb) to authenticated;
+
 create table if not exists public.commission_tasks (
   id uuid primary key default gen_random_uuid(),
   client_id uuid not null references public.profiles(id) on delete cascade,
@@ -117,6 +207,19 @@ create table if not exists public.bids (
   unique (task_id, talent_id)
 );
 
+create table if not exists public.commission_schedules (
+  id uuid primary key default gen_random_uuid(),
+  bid_id uuid not null references public.bids(id) on delete cascade,
+  task_id uuid not null references public.commission_tasks(id) on delete cascade,
+  scheduled_by uuid not null references public.profiles(id) on delete cascade,
+  scheduled_at timestamptz not null,
+  duration_minutes integer not null check (duration_minutes between 15 and 480),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists commission_schedules_task_time_idx
+  on public.commission_schedules(task_id, scheduled_at);
+
 create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
   task_id uuid references public.commission_tasks(id) on delete cascade,
@@ -124,6 +227,49 @@ create table if not exists public.conversations (
   talent_id uuid not null references public.profiles(id) on delete cascade,
   created_at timestamptz not null default now(),
   unique (task_id, talent_id)
+);
+
+alter table public.conversations
+  add column if not exists client_hidden boolean not null default false;
+alter table public.conversations
+  add column if not exists talent_hidden boolean not null default false;
+
+drop policy if exists "Conversation participants can upload message media" on storage.objects;
+create policy "Conversation participants can upload message media" on storage.objects
+for insert to authenticated with check (
+  bucket_id = 'messages'
+  and (storage.foldername(name))[2] = auth.uid()::text
+  and exists (
+    select 1
+    from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.client_id = auth.uid() or c.talent_id = auth.uid())
+  )
+);
+
+drop policy if exists "Conversation participants can read message media" on storage.objects;
+create policy "Conversation participants can read message media" on storage.objects
+for select to authenticated using (
+  bucket_id = 'messages'
+  and exists (
+    select 1
+    from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.client_id = auth.uid() or c.talent_id = auth.uid())
+  )
+);
+
+drop policy if exists "Senders can remove their uploaded message media" on storage.objects;
+create policy "Senders can remove their uploaded message media" on storage.objects
+for delete to authenticated using (
+  bucket_id = 'messages'
+  and (storage.foldername(name))[2] = auth.uid()::text
+  and exists (
+    select 1
+    from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and (c.client_id = auth.uid() or c.talent_id = auth.uid())
+  )
 );
 
 alter table public.conversations alter column task_id drop not null;
@@ -137,8 +283,17 @@ create table if not exists public.messages (
   conversation_id uuid not null references public.conversations(id) on delete cascade,
   sender_id uuid not null references public.profiles(id) on delete cascade,
   body text not null check (length(trim(body)) > 0 and length(body) <= 5000),
+  attachment_path text,
+  attachment_name text,
+  attachment_content_type text,
+  attachment_size bigint,
   created_at timestamptz not null default now()
 );
+
+alter table public.messages add column if not exists attachment_path text;
+alter table public.messages add column if not exists attachment_name text;
+alter table public.messages add column if not exists attachment_content_type text;
+alter table public.messages add column if not exists attachment_size bigint;
 
 create table if not exists public.reviews (
   id uuid primary key default gen_random_uuid(),
@@ -150,6 +305,10 @@ create table if not exists public.reviews (
   created_at timestamptz not null default now(),
   unique (task_id, reviewer_id)
 );
+
+alter table public.reviews add column if not exists comment text not null default '';
+create unique index if not exists reviews_one_per_task_reviewer_idx
+  on public.reviews(task_id, reviewer_id);
 
 create index if not exists commission_tasks_status_created_idx on public.commission_tasks(status, created_at desc);
 create index if not exists commission_tasks_campus_idx on public.commission_tasks(campus_name);
@@ -354,7 +513,10 @@ begin
 
   insert into public.conversations (task_id, client_id, talent_id)
   values (selected_bid.task_id, selected_client_id, selected_bid.talent_id)
-  on conflict (task_id, talent_id) do update set client_id = excluded.client_id
+  on conflict (task_id, talent_id) do update
+    set client_id = excluded.client_id,
+        client_hidden = false,
+        talent_hidden = false
   returning id into selected_conversation_id;
 
   update public.bids
@@ -416,7 +578,9 @@ begin
 
   insert into public.conversations (client_id, talent_id)
   values (auth.uid(), p_talent_id)
-  on conflict (client_id, talent_id) where task_id is null do nothing
+  on conflict (client_id, talent_id) where task_id is null do update
+    set client_hidden = false,
+        talent_hidden = false
   returning id into selected_conversation_id;
 
   if selected_conversation_id is null then
@@ -431,16 +595,53 @@ $$;
 revoke all on function public.create_direct_conversation(uuid) from public;
 grant execute on function public.create_direct_conversation(uuid) to authenticated;
 
+create or replace function public.hide_commission_conversation(
+  p_conversation_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  selected_conversation public.conversations%rowtype;
+begin
+  select * into selected_conversation
+  from public.conversations
+  where id = p_conversation_id
+  for update;
+
+  if selected_conversation.id is null then
+    raise exception 'Conversation not found';
+  elsif selected_conversation.client_id = auth.uid() then
+    update public.conversations
+      set client_hidden = true
+      where id = p_conversation_id;
+  elsif selected_conversation.talent_id = auth.uid() then
+    update public.conversations
+      set talent_hidden = true
+      where id = p_conversation_id;
+  else
+    raise exception 'You are not allowed to remove this conversation';
+  end if;
+end;
+$$;
+
+revoke all on function public.hide_commission_conversation(uuid) from public;
+grant execute on function public.hide_commission_conversation(uuid) to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.commission_tasks enable row level security;
 alter table public.bids enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 alter table public.reviews enable row level security;
+alter table public.commission_schedules enable row level security;
 alter table public.private_identity enable row level security;
 
 revoke all on public.profiles, public.commission_tasks, public.bids,
-  public.conversations, public.messages, public.reviews, public.private_identity
+  public.conversations, public.messages, public.reviews,
+  public.commission_schedules, public.private_identity
   from public, anon, authenticated;
 
 grant select (
@@ -453,11 +654,11 @@ grant insert (
   employment_status, title, bio, rate_or_budget, about_me_interests, skill_tags,
   portfolio_urls, portfolio_captions
 ) on public.profiles to authenticated;
-grant update (
+revoke update (
   full_name, age, birthday, role, avatar_url, school_level, school_name,
   employment_status, title, bio, rate_or_budget, about_me_interests, skill_tags,
   portfolio_urls, portfolio_captions
-) on public.profiles to authenticated;
+) on public.profiles from authenticated;
 grant select on public.commission_tasks to authenticated;
 grant insert (
   client_id, title, description, category, budget, budget_type, deadline,
@@ -470,9 +671,16 @@ grant insert (task_id, talent_id, proposal, proposed_budget)
 grant update (status, conversation_id) on public.bids to authenticated;
 grant select on public.conversations to authenticated;
 grant select on public.messages to authenticated;
-grant insert (conversation_id, sender_id, body) on public.messages to authenticated;
+grant insert (
+  conversation_id, sender_id, body, attachment_path, attachment_name,
+  attachment_content_type, attachment_size
+) on public.messages to authenticated;
 grant select on public.reviews to authenticated;
 grant insert (task_id, reviewer_id, reviewee_id, rating, comment) on public.reviews to authenticated;
+grant select on public.commission_schedules to authenticated;
+grant insert (bid_id, task_id, scheduled_by, scheduled_at, duration_minutes)
+  on public.commission_schedules to authenticated;
+grant delete on public.commission_schedules to authenticated;
 grant select on public.private_identity to authenticated;
 grant insert (user_id, id_type, id_number, id_front_url, id_back_url)
   on public.private_identity to authenticated;
@@ -549,12 +757,45 @@ for insert to authenticated with check (
   and public.can_review_completed_commission(task_id, reviewer_id, reviewee_id)
 );
 
+drop policy if exists "Commission participants can view schedules" on public.commission_schedules;
+create policy "Commission participants can view schedules" on public.commission_schedules
+for select to authenticated using (
+  exists (
+    select 1
+    from public.bids b
+    join public.commission_tasks t on t.id = b.task_id
+    where b.id = bid_id
+      and b.task_id = commission_schedules.task_id
+      and b.status in ('accepted', 'completed')
+      and (b.talent_id = auth.uid() or t.client_id = auth.uid())
+  )
+);
+
+drop policy if exists "Commission participants can schedule accepted work" on public.commission_schedules;
+create policy "Commission participants can schedule accepted work" on public.commission_schedules
+for insert to authenticated with check (
+  scheduled_by = auth.uid()
+  and exists (
+    select 1
+    from public.bids b
+    join public.commission_tasks t on t.id = b.task_id
+    where b.id = bid_id
+      and b.task_id = commission_schedules.task_id
+      and b.status = 'accepted'
+      and (b.talent_id = auth.uid() or t.client_id = auth.uid())
+  )
+);
+
+drop policy if exists "Schedulers can remove their schedules" on public.commission_schedules;
+create policy "Schedulers can remove their schedules" on public.commission_schedules
+for delete to authenticated using (scheduled_by = auth.uid());
+
 do $$
 declare
   table_name text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    foreach table_name in array array['commission_tasks', 'bids', 'conversations', 'messages'] loop
+    foreach table_name in array array['profiles', 'commission_tasks', 'bids', 'conversations', 'messages', 'commission_schedules'] loop
       if not exists (
         select 1 from pg_publication_tables
         where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = table_name

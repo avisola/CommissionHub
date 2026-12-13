@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
@@ -9,12 +9,10 @@ import '../../services/supabase_service.dart';
 import '../../widgets/photo_placeholder.dart';
 import '../../widgets/image_viewer_dialog.dart';
 import '../main_screen.dart';
-import 'phone_auth_screen.dart';
 
 class CreateProfileScreen extends StatefulWidget {
   final AppDataService dataService;
   final String? email;
-  final String? phone;
   final String? password;
   final String fullName;
   final int age;
@@ -30,7 +28,6 @@ class CreateProfileScreen extends StatefulWidget {
     super.key,
     required this.dataService,
     required this.email,
-    required this.phone,
     required this.password,
     required this.fullName,
     required this.age,
@@ -64,8 +61,6 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
   // Supabase Avatar Upload State
   Uint8List? _avatarBytes;
-  String _uploadedAvatarUrl = '';
-  bool _isUploadingAvatar = false;
   bool _isSavingProfile = false;
 
   // Supabase Portfolio Upload State
@@ -119,33 +114,16 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
   Future<void> _handleUploadAvatar() async {
     final bytes = await SupabaseService().pickImage();
-    if (bytes != null) {
-      setState(() {
-        _avatarBytes = bytes;
-        _isUploadingAvatar = true;
-      });
-
-      final filename = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final url = await SupabaseService().uploadImage(
-        bucketName: 'avatars',
-        filePath: filename,
-        bytes: bytes,
-      );
-
-      setState(() {
-        _isUploadingAvatar = false;
-        _uploadedAvatarUrl = url ?? '';
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Profile photo uploaded to Supabase Storage!'),
-            backgroundColor: AppTheme.primaryBlue,
-          ),
-        );
-      }
-    }
+    if (bytes == null || !mounted) return;
+    setState(() {
+      _avatarBytes = bytes;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Photo selected. It will save when you create your account.'),
+        backgroundColor: AppTheme.primaryBlue,
+      ),
+    );
   }
 
   Future<void> _handleUploadPortfolio(int index) async {
@@ -214,24 +192,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       _portfolioCaptions[index] = caption;
     });
 
-    final filename =
-        'portfolio_${index}_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final url = await SupabaseService().uploadImage(
-      bucketName: 'portfolio',
-      filePath: filename,
-      bytes: bytes,
-    );
-
-    if (url != null) {
-      setState(() {
-        _portfolioUrls[index] = url;
-      });
-    }
-
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Portfolio sample ${index + 1} uploaded to Supabase!'),
+          content: Text('Sample ${index + 1} selected. It will save with your account.'),
           backgroundColor: AppTheme.primaryBlue,
         ),
       );
@@ -239,8 +203,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   }
 
   Future<void> _finishProfile() async {
-    if (!(_formKey.currentState?.validate() ?? false) || _isSavingProfile)
+    if (!(_formKey.currentState?.validate() ?? false) || _isSavingProfile) {
       return;
+    }
     setState(() => _isSavingProfile = true);
 
     final validPortfolioUrls = _portfolioUrls
@@ -272,19 +237,12 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       }
     }
 
-    if (_uploadedAvatarUrl.isNotEmpty) {
-      widget.dataService.currentUser = widget.dataService.currentUser.copyWith(
-        avatarUrl: _uploadedAvatarUrl,
-      );
-      widget.dataService.notifyDataChanged();
-    }
-
     final profile = {
       'full_name': widget.fullName,
       'age': widget.age,
       'birthday': widget.birthday,
       'role': widget.role == UserRole.talent ? 'talent' : 'client',
-      'avatar_url': _uploadedAvatarUrl,
+      'avatar_url': '',
       'school_level': _selectedSchoolLevel,
       'school_name': _schoolNameController.text.trim(),
       'employment_status': _selectedEmploymentStatus,
@@ -302,28 +260,6 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     };
 
     try {
-      if (widget.phone != null) {
-        await widget.dataService.requestPhoneSignUpCode(
-          phone: widget.phone!,
-          profile: profile,
-        );
-        if (!mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PhoneAuthScreen(
-              dataService: widget.dataService,
-              role: widget.role,
-              phone: widget.phone,
-              isSignUp: true,
-              idFrontBytes: widget.idFrontBytes,
-              idBackBytes: widget.idBackBytes,
-            ),
-          ),
-        );
-        return;
-      }
-
       final authenticated = await widget.dataService.registerAccount(
         email: widget.email!,
         password: widget.password!,
@@ -334,12 +270,59 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Check your email to confirm your account, then sign in and upload your ID from your profile.',
+              'Check your email to confirm your account. After signing in, upload your profile photos and ID from your profile.',
             ),
           ),
         );
         Navigator.popUntil(context, (route) => route.isFirst);
         return;
+      }
+      try {
+        final storage = SupabaseService();
+        final avatarBytes = _avatarBytes;
+        final avatarUrl = avatarBytes == null
+            ? ''
+            : await storage.uploadImage(
+                bucketName: 'avatars',
+                filePath: storage.userImagePath(
+                  'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                ),
+                bytes: avatarBytes,
+              );
+        final portfolioUrls = List<String>.from(_portfolioUrls);
+        for (var index = 0; index < _portfolioBytesList.length; index++) {
+          final bytes = _portfolioBytesList[index];
+          if (bytes == null) continue;
+          portfolioUrls[index] = await storage.uploadImage(
+            bucketName: 'portfolio',
+            filePath: storage.userImagePath(
+              'portfolio_${index}_${DateTime.now().millisecondsSinceEpoch}.jpg',
+            ),
+            bytes: bytes,
+          );
+        }
+        await storage.saveProfile({
+          'full_name': widget.fullName,
+          'avatar_url': avatarUrl,
+          'portfolio_urls': portfolioUrls,
+          'portfolio_captions': _portfolioCaptions,
+        });
+        widget.dataService.currentUser =
+            widget.dataService.currentUser.copyWith(
+              avatarUrl: avatarUrl,
+              portfolioPhotos: portfolioUrls,
+              portfolioCaptions: _portfolioCaptions,
+            );
+        widget.dataService.notifyDataChanged();
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Account created, but profile photos could not be saved: $error'),
+              backgroundColor: Colors.red.shade700,
+            ),
+          );
+        }
       }
       try {
         final identity = await SupabaseService().uploadIdentityDocuments(
@@ -435,9 +418,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                             else
                               PhotoPlaceholder.avatar(
                                 radius: 46,
-                                icon: _isUploadingAvatar
-                                    ? Icons.sync
-                                    : Icons.camera_alt_outlined,
+                                icon: Icons.camera_alt_outlined,
                               ),
                             Positioned(
                               bottom: 0,
@@ -460,11 +441,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _isUploadingAvatar
-                            ? 'Uploading to Supabase...'
-                            : (_avatarBytes != null
-                                  ? 'Photo uploaded ✅'
-                                  : 'Tap to upload Profile Picture'),
+                        _avatarBytes != null
+                            ? 'Photo selected'
+                            : 'Tap to upload Profile Picture',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -795,7 +774,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                                       child: Container(
                                         padding: const EdgeInsets.all(3),
                                         decoration: BoxDecoration(
-                                          color: Colors.black.withOpacity(0.6),
+                                          color: Colors.black.withValues(alpha: 0.6),
                                           shape: BoxShape.circle,
                                         ),
                                         child: const Icon(

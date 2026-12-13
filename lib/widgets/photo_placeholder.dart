@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 
 /// Clean photo placeholder widget for CommissionHub.
@@ -235,7 +235,7 @@ class PhotoPlaceholder extends StatelessWidget {
             size: iconSize,
             color: const Color(0xFF64748B),
           ),
-          if (label != null && !isCircle) ...[
+          if (label != null && label!.isNotEmpty && !isCircle) ...[
             const SizedBox(height: 6),
             Text(
               label!,

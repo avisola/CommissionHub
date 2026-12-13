@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../models/user_profile.dart';
@@ -24,7 +24,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
   // Full Name, Age, Birthday controllers
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _ageController = TextEditingController();
   final _birthdayController = TextEditingController();
@@ -90,8 +89,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   // Role separation (Talent vs Client)
   UserRole _selectedRole = UserRole.talent;
-  bool _useSmsSignUp = false;
-
   // About Me Section - Interests list
   final List<String> _availableInterests = [
     '💻 Flutter & Mobile Dev',
@@ -122,7 +119,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
-    _phoneController.dispose();
     _passwordController.dispose();
     _ageController.dispose();
     _birthdayController.dispose();
@@ -204,11 +200,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       MaterialPageRoute(
         builder: (_) => CreateProfileScreen(
           dataService: widget.dataService,
-          email: _useSmsSignUp ? null : _emailController.text.trim(),
-          phone: _useSmsSignUp
-              ? _phoneController.text.replaceAll(RegExp(r'[\s()-]'), '')
-              : null,
-          password: _useSmsSignUp ? null : _passwordController.text,
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
           fullName: _nameController.text.trim(),
           age: age,
           birthday: _birthdayController.text.trim(),
@@ -377,45 +370,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
                 const SizedBox(height: 14),
 
-                const Text(
-                  'Choose how you want to create your account',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.textDark,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      label: Text('Email'),
-                      icon: Icon(Icons.email_outlined),
-                    ),
-                    ButtonSegment(
-                      value: true,
-                      label: Text('SMS'),
-                      icon: Icon(Icons.sms_outlined),
-                    ),
-                  ],
-                  selected: {_useSmsSignUp},
-                  onSelectionChanged: (selection) => setState(() {
-                    _useSmsSignUp = selection.first;
-                    if (_useSmsSignUp) _passwordController.clear();
-                  }),
-                ),
-                const SizedBox(height: 14),
-                if (_useSmsSignUp)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'We’ll text a one-time verification code. No password is needed for SMS sign-up.',
-                      style: TextStyle(fontSize: 12, color: AppTheme.textMedium),
-                    ),
-                  ),
                 Text(
-                  _useSmsSignUp ? 'Mobile number *' : 'Email address *',
+                  'Email address *',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -424,22 +380,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
-                  controller: _useSmsSignUp
-                      ? _phoneController
-                      : _emailController,
-                  keyboardType: _useSmsSignUp
-                      ? TextInputType.phone
-                      : TextInputType.emailAddress,
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
-                    prefixIcon: Icon(
-                      _useSmsSignUp
-                          ? Icons.phone_android_outlined
-                          : Icons.email_outlined,
-                      size: 20,
-                    ),
-                    hintText: _useSmsSignUp
-                        ? '+639171234567'
-                        : 'you@campus.edu.ph',
+                    prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                    hintText: 'you@campus.edu.ph',
                     filled: true,
                     fillColor: const Color(0xFFF8FAFC),
                     border: OutlineInputBorder(
@@ -447,22 +392,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     ),
                   ),
                   validator: (value) {
-                    if (_useSmsSignUp) {
-                      final phone = (value ?? '').replaceAll(
-                        RegExp(r'[\s()-]'),
-                        '',
-                      );
-                      return RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(phone)
-                          ? null
-                          : 'Use a valid international format, e.g. +639171234567';
-                    }
                     final email = value?.trim() ?? '';
                     return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
                         ? null
                         : 'Enter a valid email address';
                   },
                 ),
-                if (!_useSmsSignUp) ...[
+                ...[
                   const SizedBox(height: 14),
                   const Text(
                     'Password *',
@@ -584,11 +520,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               ),
                             ),
                             validator: (v) {
-                              if (v == null || v.trim().isEmpty)
+                              if (v == null || v.trim().isEmpty) {
                                 return 'Required';
+                              }
                               final n = int.tryParse(v);
-                              if (n == null || n < 15 || n > 100)
+                              if (n == null || n < 15 || n > 100) {
                                 return 'Invalid';
+                              }
                               return null;
                             },
                           ),

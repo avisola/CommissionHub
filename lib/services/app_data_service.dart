@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/user_profile.dart';
@@ -9,9 +9,12 @@ import '../models/commission_item.dart';
 import '../models/commission_bid.dart';
 import '../models/chat_conversation.dart';
 import '../models/calendar_event.dart';
+import '../data/demo_profiles.dart' as demo_data;
 
 const _profileColumns =
     'id,full_name,age,birthday,role,avatar_url,school_level,school_name,employment_status,title,bio,rate_or_budget,about_me_interests,skill_tags,portfolio_urls,portfolio_captions,is_verified,rating,reviews_count,created_at';
+const _profileColumnsWithoutSkillTags =
+    'id,full_name,age,birthday,role,avatar_url,school_level,school_name,employment_status,title,bio,rate_or_budget,about_me_interests,portfolio_urls,portfolio_captions,is_verified,rating,reviews_count,created_at';
 
 class AppDataService extends ChangeNotifier {
   AppDataService() {
@@ -23,8 +26,7 @@ class AppDataService extends ChangeNotifier {
         isRecovery: state.event == AuthChangeEvent.passwordRecovery,
       ),
       onError: (Object error, StackTrace stackTrace) {
-        dataError = 'Authentication update failed: $error';
-        notifyListeners();
+        _appendDataError('Authentication update failed: $error');
       },
     );
     initialize();
@@ -37,9 +39,20 @@ class AppDataService extends ChangeNotifier {
   StreamSubscription<List<Map<String, dynamic>>>? _conversationsSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? _messagesSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? _profilesSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? _schedulesSubscription;
   bool isLoading = true;
   bool isPasswordRecovery = false;
+  bool isDemoMode = false;
   String? dataError;
+  String? _profileSchemaWarning;
+  final Map<String, List<CommissionBid>> _demoBids = {};
+  final Set<String> _demoReviews = {};
+  final List<Map<String, dynamic>> _demoReviewRecords = [];
+  final List<CalendarEvent> _demoCalendarEvents = [];
+  final List<CalendarEvent> _calendarEvents = [];
+  final Map<String, StreamController<List<CommissionBid>>> _demoBidStreams = {};
+  final Map<String, StreamController<List<Map<String, dynamic>>>>
+  _demoMessageStreams = {};
 
   // Authentication & Onboarding state
   bool _isAuthenticated = false;
@@ -72,8 +85,160 @@ class AppDataService extends ChangeNotifier {
   );
 
   UserRole get currentRole => currentUser.role;
+  List<UserProfile> get demoProfiles => demo_data.demoProfiles;
+
+  void enterDemoMode(UserRole role) {
+    _tasksSubscription?.cancel();
+    _bidsSubscription?.cancel();
+    _conversationsSubscription?.cancel();
+    _messagesSubscription?.cancel();
+    _profilesSubscription?.cancel();
+    _schedulesSubscription?.cancel();
+    _demoCalendarEvents.clear();
+    isDemoMode = true;
+    isLoading = false;
+    isPasswordRecovery = false;
+    _isAuthenticated = true;
+    dataError = null;
+    final demoUser = demo_data.demoProfiles.firstWhere(
+      (profile) => profile.role == role,
+    );
+    currentUser = demoUser.copyWith(
+      email: role == UserRole.talent
+          ? 'talent.demo@commissionhub.local'
+          : 'client.demo@commissionhub.local',
+    );
+    selectedCategory = 'All Skills';
+    selectedCampus = 'All campuses';
+    searchQuery = '';
+
+    final demoClient = demo_data.demoProfiles.firstWhere(
+      (profile) => profile.role == UserRole.client,
+    );
+    final demoTalent = demo_data.demoProfiles.firstWhere(
+      (profile) => profile.role == UserRole.talent,
+    );
+    _commissions
+      ..clear()
+      ..addAll([
+        CommissionItem(
+          id: 'demo-task-design',
+          clientId: demoClient.id,
+          title: 'Campus event poster and social media kit',
+          description: 'Create a bright event poster plus a matching set of social posts for a student organization.',
+          category: 'Design',
+          budget: 1800,
+          budgetType: 'Fixed Rate (PHP)',
+          clientName: demoClient.name,
+          clientAvatar: demoClient.avatarUrl,
+          isPhotoVerified: false,
+          isCampusVerified: false,
+          campusName: demoClient.schoolName,
+          skillTags: ['#CANVA', '#BRANDING', '#SOCIAL'],
+          deadline: 'Due: in 5 days',
+          currentBids: 1,
+          coverImageUrl: '',
+          location: 'Remote',
+          isEscrowGuaranteed: false,
+        ),
+        CommissionItem(
+          id: 'demo-task-coding',
+          clientId: demoClient.id,
+          title: 'Portfolio landing page for a campus club',
+          description: 'Build a responsive one-page portfolio site with an events section and contact details.',
+          category: 'Coding',
+          budget: 3200,
+          budgetType: 'Fixed Rate (PHP)',
+          clientName: demoClient.name,
+          clientAvatar: demoClient.avatarUrl,
+          isPhotoVerified: false,
+          isCampusVerified: false,
+          campusName: demoClient.schoolName,
+          skillTags: ['#FLUTTER', '#WEB', '#UI'],
+          deadline: 'Due: in 8 days',
+          currentBids: 0,
+          coverImageUrl: '',
+          location: 'Remote',
+          isEscrowGuaranteed: false,
+        ),
+      ]);
+    _talents
+      ..clear()
+      ..addAll(
+        demo_data.demoProfiles.where(
+          (profile) => profile.role == UserRole.talent,
+        ),
+      );
+    _demoBids.clear();
+    _demoBids['demo-task-design'] = [
+      CommissionBid(
+        id: 'demo-bid-design-1',
+        taskId: 'demo-task-design',
+        talentId: demoTalent.id,
+        talentName: demoTalent.name,
+        campusName: demoTalent.schoolName,
+        proposal: 'I can create a consistent poster and social pack, and share a first concept for feedback.',
+        proposedBudget: 1600,
+        status: 'pending',
+      ),
+    ];
+    conversations
+      ..clear()
+      ..add(
+        ChatConversation(
+          id: 'demo-chat-1',
+          otherUserId: role == UserRole.client ? demoTalent.id : demoClient.id,
+          otherUserName: role == UserRole.client
+              ? demoTalent.name
+              : demoClient.name,
+          otherUserAvatar: '',
+          isVerified: false,
+          otherUserRole: role == UserRole.client
+              ? 'Talent · Sample Campus'
+              : 'Client · Sample Campus',
+          lastMessage: 'Welcome to the local demo workspace.',
+          lastMessageTime: 'Now',
+          isYourMove: false,
+          activeJobTitle: 'Campus event poster and social media kit',
+          messages: [
+            ChatMessage(
+              id: 'demo-message-1',
+              text: 'Welcome to the local demo workspace.',
+              isMe: false,
+              timestamp: 'Now',
+            ),
+          ],
+        ),
+      );
+    notifyListeners();
+  }
 
   void notifyDataChanged() => notifyListeners();
+
+  bool _isMissingSkillTagsColumn(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('skill_tags') &&
+        (message.contains('does not exist') ||
+            message.contains('42703') ||
+            message.contains('schema cache'));
+  }
+
+  bool _isMissingMessagesTable(Object error) {
+    final message = error.toString().toLowerCase();
+    return message.contains('public.messages') ||
+        (message.contains('messages') &&
+            (message.contains('schema cache') ||
+                message.contains('pgrst205')));
+  }
+
+  void _appendDataError(String message) {
+    if (dataError == null || dataError!.isEmpty) {
+      dataError = message;
+    } else if (!dataError!.contains(message)) {
+      dataError = '${dataError!}\n$message';
+    }
+    notifyListeners();
+  }
 
   @override
   void dispose() {
@@ -83,6 +248,13 @@ class AppDataService extends ChangeNotifier {
     _conversationsSubscription?.cancel();
     _messagesSubscription?.cancel();
     _profilesSubscription?.cancel();
+    _schedulesSubscription?.cancel();
+    for (final stream in _demoBidStreams.values) {
+      stream.close();
+    }
+    for (final stream in _demoMessageStreams.values) {
+      stream.close();
+    }
     super.dispose();
   }
 
@@ -96,16 +268,34 @@ class AppDataService extends ChangeNotifier {
   Future<void> _handleAuthChange(
     Session? session, {
     bool isRecovery = false,
+    bool forceReset = false,
   }) async {
+    if (session == null && isDemoMode && !forceReset) return;
     if (session == null) {
+      isDemoMode = false;
       _isAuthenticated = false;
       isPasswordRecovery = false;
       isLoading = false;
+      _profileSchemaWarning = null;
       _tasksSubscription?.cancel();
       _bidsSubscription?.cancel();
       _conversationsSubscription?.cancel();
       _messagesSubscription?.cancel();
       _profilesSubscription?.cancel();
+      _schedulesSubscription?.cancel();
+      _calendarEvents.clear();
+      _demoCalendarEvents.clear();
+      for (final stream in _demoBidStreams.values) {
+        stream.close();
+      }
+      for (final stream in _demoMessageStreams.values) {
+        stream.close();
+      }
+      _demoBidStreams.clear();
+      _demoMessageStreams.clear();
+      _demoBids.clear();
+      _demoReviews.clear();
+      _demoReviewRecords.clear();
       _commissions.clear();
       _talents.clear();
       conversations.clear();
@@ -140,18 +330,26 @@ class AppDataService extends ChangeNotifier {
       return;
     }
 
+    isDemoMode = false;
     _isAuthenticated = true;
     isPasswordRecovery = isRecovery || isPasswordRecovery;
     isLoading = true;
     dataError = null;
+    _profileSchemaWarning = null;
     try {
       await _loadProfile(session.user);
       await refreshCommissions();
       await refreshTalents();
-      await _loadConversations();
+      try {
+        await _loadConversations();
+      } catch (error) {
+        _appendDataError(
+          'Chat setup is incomplete: $error. Run supabase/schema.sql in the same project configured in lib/main.dart.',
+        );
+      }
       _subscribeToLiveData();
     } catch (error) {
-      dataError = 'Could not load your CommissionHub data: $error';
+      _appendDataError('Could not load your CommissionHub data: $error');
     } finally {
       isLoading = false;
       notifyListeners();
@@ -159,15 +357,28 @@ class AppDataService extends ChangeNotifier {
   }
 
   Future<void> _loadProfile(User authUser) async {
-    final data = await _client
-        .from('profiles')
-        .select(_profileColumns)
-        .eq('id', authUser.id)
-        .maybeSingle();
-    if (data == null)
+    Map<String, dynamic>? data;
+    try {
+      data = await _client
+          .from('profiles')
+          .select(_profileColumns)
+          .eq('id', authUser.id)
+          .maybeSingle();
+    } catch (error) {
+      if (!_isMissingSkillTagsColumn(error)) rethrow;
+      _profileSchemaWarning =
+          'Supabase is missing profiles.skill_tags. Loaded your profile without skill tags; run supabase/schema.sql in the same project configured in lib/main.dart.';
+      data = await _client
+          .from('profiles')
+          .select(_profileColumnsWithoutSkillTags)
+          .eq('id', authUser.id)
+          .maybeSingle();
+    }
+    if (data == null) {
       throw StateError(
         'Your profile is missing. Re-run the Supabase setup SQL.',
       );
+    }
     final role = data['role'] == 'client' ? UserRole.client : UserRole.talent;
     final interests = data['about_me_interests'];
     final skills = data['skill_tags'];
@@ -221,8 +432,7 @@ class AppDataService extends ChangeNotifier {
             _refreshLiveCommissions();
           },
           onError: (Object error, StackTrace stackTrace) {
-            dataError = 'Live commission updates are unavailable: $error';
-            notifyListeners();
+            _appendDataError('Live commission updates are unavailable: $error');
           },
         );
     _bidsSubscription?.cancel();
@@ -234,8 +444,7 @@ class AppDataService extends ChangeNotifier {
             _refreshLiveCommissions();
           },
           onError: (Object error, StackTrace stackTrace) {
-            dataError = 'Live bid updates are unavailable: $error';
-            notifyListeners();
+            _appendDataError('Live bid updates are unavailable: $error');
           },
         );
 
@@ -248,8 +457,7 @@ class AppDataService extends ChangeNotifier {
             _refreshLiveConversations();
           },
           onError: (Object error, StackTrace stackTrace) {
-            dataError = 'Live conversation updates are unavailable: $error';
-            notifyListeners();
+            _appendDataError('Live conversation updates are unavailable: $error');
           },
         );
     _messagesSubscription?.cancel();
@@ -261,8 +469,7 @@ class AppDataService extends ChangeNotifier {
             _refreshLiveConversations();
           },
           onError: (Object error, StackTrace stackTrace) {
-            dataError = 'Live message previews are unavailable: $error';
-            notifyListeners();
+            _appendDataError('Live message previews are unavailable: $error');
           },
         );
     _profilesSubscription?.cancel();
@@ -275,8 +482,19 @@ class AppDataService extends ChangeNotifier {
             _refreshLiveTalents();
           },
           onError: (Object error, StackTrace stackTrace) {
-            dataError = 'Live talent updates are unavailable: $error';
-            notifyListeners();
+            _appendDataError('Live talent updates are unavailable: $error');
+          },
+        );
+    _schedulesSubscription?.cancel();
+    _schedulesSubscription = _client
+        .from('commission_schedules')
+        .stream(primaryKey: ['id'])
+        .listen(
+          (_) {
+            _refreshLiveCalendarEvents();
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            _appendDataError('Live calendar updates are unavailable: $error');
           },
         );
   }
@@ -292,8 +510,7 @@ class AppDataService extends ChangeNotifier {
     try {
       await refreshCommissions();
     } catch (error) {
-      dataError = 'Could not refresh commission tasks: $error';
-      notifyListeners();
+      _appendDataError('Could not refresh commission tasks: $error');
     }
   }
 
@@ -301,8 +518,7 @@ class AppDataService extends ChangeNotifier {
     try {
       await refreshTalents();
     } catch (error) {
-      dataError = 'Could not refresh campus talent: $error';
-      notifyListeners();
+      _appendDataError('Could not refresh campus talent: $error');
     }
   }
 
@@ -310,12 +526,12 @@ class AppDataService extends ChangeNotifier {
     try {
       await _loadConversations();
     } catch (error) {
-      dataError = 'Could not refresh conversations: $error';
-      notifyListeners();
+      _appendDataError('Could not refresh conversations: $error');
     }
   }
 
   Future<void> refreshCommissions() async {
+    if (isDemoMode) return;
     final rows = List<Map<String, dynamic>>.from(
       await _client
           .from('commission_tasks')
@@ -340,66 +556,151 @@ class AppDataService extends ChangeNotifier {
       }
     }
     _replaceRemoteCommissions(rows);
-    dataError = null;
+    dataError = _profileSchemaWarning;
     notifyListeners();
   }
 
   Future<void> refreshTalents() async {
-    final rows = await _client
-        .from('profiles')
-        .select(_profileColumns)
-        .eq('role', 'talent')
-        .order('created_at', ascending: false);
+    if (isDemoMode) return;
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = List<Map<String, dynamic>>.from(
+        await _client
+            .from('profiles')
+            .select(_profileColumns)
+            .eq('role', 'talent')
+            .order('created_at', ascending: false),
+      );
+    } catch (error) {
+      if (!_isMissingSkillTagsColumn(error)) rethrow;
+      _profileSchemaWarning ??=
+          'Supabase is missing profiles.skill_tags. Loaded profiles without skill tags; run supabase/schema.sql in the same project configured in lib/main.dart.';
+      rows = List<Map<String, dynamic>>.from(
+        await _client
+            .from('profiles')
+            .select(_profileColumnsWithoutSkillTags)
+            .eq('role', 'talent')
+            .order('created_at', ascending: false),
+      );
+    }
     _talents
       ..clear()
-      ..addAll(
-        List<Map<String, dynamic>>.from(rows).map((data) {
-          final interests = data['about_me_interests'];
-          final skills = data['skill_tags'];
-          final portfolio = data['portfolio_urls'];
-          final captions = data['portfolio_captions'];
-          final rating = data['rating'];
-          return UserProfile(
-            id: data['id']?.toString() ?? '',
-            name: data['full_name']?.toString() ?? 'Campus talent',
-            age: (data['age'] as num?)?.toInt() ?? 18,
-            birthday: data['birthday']?.toString() ?? '',
-            email: '',
-            title: data['title']?.toString() ?? '',
-            bio: data['bio']?.toString() ?? '',
-            role: UserRole.talent,
-            avatarUrl: data['avatar_url']?.toString() ?? '',
-            isPhotoVerified: data['is_verified'] == true,
-            isCampusVerified: data['is_verified'] == true,
-            schoolLevel: data['school_level']?.toString() ?? '',
-            schoolName: data['school_name']?.toString() ?? '',
-            employmentStatus: data['employment_status']?.toString() ?? '',
-            location: data['school_name']?.toString() ?? '',
-            rating: rating is num
-                ? rating.toDouble()
-                : double.tryParse('$rating') ?? 0,
-            reviewsCount: (data['reviews_count'] as num?)?.toInt() ?? 0,
-            rateOrBudget: data['rate_or_budget']?.toString() ?? '',
-            aboutMeInterests: interests is List
-                ? interests.map((item) => item.toString()).toList()
-                : const [],
-            skillTags: skills is List
-                ? skills.map((item) => item.toString()).toList()
-                : const [],
-            portfolioPhotos: portfolio is List
-                ? portfolio.map((item) => item.toString()).toList()
-                : const [],
-            portfolioCaptions: captions is List
-                ? captions.map((item) => item.toString()).toList()
-                : const [],
-            idVerification: IdVerificationData(
-              isVerified: data['is_verified'] == true,
-            ),
-          );
-        }),
-      );
-    dataError = null;
+      ..addAll(rows.map(_userProfileFromData));
+    dataError = _profileSchemaWarning;
     notifyListeners();
+  }
+
+  UserProfile _userProfileFromData(Map<String, dynamic> data) {
+    final interests = data['about_me_interests'];
+    final skills = data['skill_tags'];
+    final portfolio = data['portfolio_urls'];
+    final captions = data['portfolio_captions'];
+    final rating = data['rating'];
+    final isVerified = data['is_verified'] == true;
+    return UserProfile(
+      id: data['id']?.toString() ?? '',
+      name: data['full_name']?.toString() ?? 'Campus member',
+      age: (data['age'] as num?)?.toInt() ?? 18,
+      birthday: data['birthday']?.toString() ?? '',
+      email: '',
+      title: data['title']?.toString() ?? '',
+      bio: data['bio']?.toString() ?? '',
+      role: data['role'] == 'client' ? UserRole.client : UserRole.talent,
+      avatarUrl: data['avatar_url']?.toString() ?? '',
+      isPhotoVerified: isVerified,
+      isCampusVerified: isVerified,
+      schoolLevel: data['school_level']?.toString() ?? '',
+      schoolName: data['school_name']?.toString() ?? '',
+      employmentStatus: data['employment_status']?.toString() ?? '',
+      location: data['school_name']?.toString() ?? '',
+      rating: rating is num
+          ? rating.toDouble()
+          : double.tryParse('$rating') ?? 0,
+      reviewsCount: (data['reviews_count'] as num?)?.toInt() ?? 0,
+      rateOrBudget: data['rate_or_budget']?.toString() ?? '',
+      aboutMeInterests: interests is List
+          ? interests.map((item) => item.toString()).toList()
+          : const [],
+      skillTags: skills is List
+          ? skills.map((item) => item.toString()).toList()
+          : const [],
+      portfolioPhotos: portfolio is List
+          ? portfolio.map((item) => item.toString()).toList()
+          : const [],
+      portfolioCaptions: captions is List
+          ? captions.map((item) => item.toString()).toList()
+          : const [],
+      idVerification: IdVerificationData(isVerified: isVerified),
+    );
+  }
+
+  Future<UserProfile?> getPublicProfile(String userId) async {
+    if (isDemoMode) {
+      if (currentUser.id == userId) return currentUser;
+      for (final profile in [..._talents, ...demo_data.demoProfiles]) {
+        if (profile.id == userId) return profile;
+      }
+      return null;
+    }
+
+    Map<String, dynamic>? row;
+    try {
+      row = await _client
+          .from('profiles')
+          .select(_profileColumns)
+          .eq('id', userId)
+          .maybeSingle();
+    } catch (error) {
+      if (!_isMissingSkillTagsColumn(error)) rethrow;
+      row = await _client
+          .from('profiles')
+          .select(_profileColumnsWithoutSkillTags)
+          .eq('id', userId)
+          .maybeSingle();
+    }
+    return row == null ? null : _userProfileFromData(row);
+  }
+
+  Future<List<Map<String, dynamic>>> getPublicReviews(String userId) async {
+    if (isDemoMode) {
+      return _demoReviewRecords
+          .where((review) => review['reviewee_id'] == userId)
+          .map((review) => Map<String, dynamic>.from(review))
+          .toList();
+    }
+    final reviews = List<Map<String, dynamic>>.from(
+      await _client
+          .from('reviews')
+          .select('id,reviewer_id,rating,comment,created_at')
+          .eq('reviewee_id', userId)
+          .order('created_at', ascending: false),
+    );
+    if (reviews.isEmpty) return const [];
+
+    final reviewerIds = reviews
+        .map((review) => review['reviewer_id'].toString())
+        .toSet()
+        .toList();
+    final profiles = List<Map<String, dynamic>>.from(
+      await _client
+          .from('profiles')
+          .select('id,full_name')
+          .inFilter('id', reviewerIds),
+    );
+    final namesById = {
+      for (final profile in profiles)
+        profile['id'].toString():
+            profile['full_name']?.toString() ?? 'Campus member',
+    };
+    return reviews
+        .map(
+          (review) => {
+            ...review,
+            'reviewer_name':
+                namesById[review['reviewer_id'].toString()] ?? 'Campus member',
+          },
+        )
+        .toList();
   }
 
   Future<void> signIn({required String email, required String password}) async {
@@ -428,37 +729,6 @@ class AppDataService extends ChangeNotifier {
     return true;
   }
 
-  Future<void> requestPhoneSignUpCode({
-    required String phone,
-    required Map<String, dynamic> profile,
-  }) async {
-    await _client.auth.signInWithOtp(
-      phone: phone,
-      shouldCreateUser: true,
-      data: profile,
-    );
-  }
-
-  Future<void> requestPhoneSignInCode(String phone) async {
-    await _client.auth.signInWithOtp(phone: phone, shouldCreateUser: false);
-  }
-
-  Future<void> resendPhoneCode(String phone) async {
-    await _client.auth.resend(type: OtpType.sms, phone: phone);
-  }
-
-  Future<void> verifyPhoneCode({
-    required String phone,
-    required String token,
-  }) async {
-    final response = await _client.auth.verifyOTP(
-      phone: phone,
-      token: token,
-      type: OtpType.sms,
-    );
-    await _handleAuthChange(response.session ?? _client.auth.currentSession);
-  }
-
   Future<void> sendPasswordReset(String email) async {
     await _client.auth.resetPasswordForEmail(
       email,
@@ -474,8 +744,9 @@ class AppDataService extends ChangeNotifier {
 
   Future<void> savePrivateIdentityDocuments(Map<String, String> paths) async {
     final userId = _client.auth.currentUser?.id;
-    if (userId == null)
+    if (userId == null) {
       throw const AuthException('Sign in before saving identity documents.');
+    }
     if (paths.isEmpty) return;
 
     await _client
@@ -489,20 +760,27 @@ class AppDataService extends ChangeNotifier {
 
   void setRole(UserRole role) {
     if (currentUser.role != role) {
-      currentUser = currentUser.copyWith(role: role);
+      if (isDemoMode) {
+        final demoUser = demo_data.demoProfiles.firstWhere(
+          (profile) => profile.role == role,
+        );
+        currentUser = demoUser.copyWith(
+          email: role == UserRole.talent
+              ? 'talent.demo@commissionhub.local'
+              : 'client.demo@commissionhub.local',
+        );
+      } else {
+        currentUser = currentUser.copyWith(role: role);
+      }
       selectedCampus = 'All campuses';
       notifyListeners();
     }
   }
 
   void toggleRole() {
-    currentUser = currentUser.copyWith(
-      role: currentUser.role == UserRole.talent
-          ? UserRole.client
-          : UserRole.talent,
+    setRole(
+      currentUser.role == UserRole.talent ? UserRole.client : UserRole.talent,
     );
-    selectedCampus = 'All campuses';
-    notifyListeners();
   }
 
   // Local in-memory image bytes cache for instant rendering
@@ -514,6 +792,11 @@ class AppDataService extends ChangeNotifier {
 
   void setPortfolioBytes(int index, Uint8List bytes) {
     _portfolioLocalBytes[index] = bytes;
+    notifyListeners();
+  }
+
+  void clearPortfolioBytes(int index) {
+    _portfolioLocalBytes.remove(index);
     notifyListeners();
   }
 
@@ -558,6 +841,11 @@ class AppDataService extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearAvatarLocalBytes() {
+    avatarLocalBytes = null;
+    notifyListeners();
+  }
+
   void completeProfile({
     required String schoolLevel,
     required String schoolName,
@@ -580,6 +868,10 @@ class AppDataService extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    if (isDemoMode) {
+      await _handleAuthChange(null, forceReset: true);
+      return;
+    }
     await _client.auth.signOut();
   }
 
@@ -732,9 +1024,32 @@ class AppDataService extends ChangeNotifier {
     CommissionItem item, {
     required DateTime deadline,
   }) async {
+    if (isDemoMode) {
+      if (currentRole != UserRole.client) {
+        throw StateError('Switch to Client Mode to post a commission.');
+      }
+      _commissions.insert(
+        0,
+        item.copyWith(
+          id: 'demo-task-${DateTime.now().microsecondsSinceEpoch}',
+          clientId: currentUser.id,
+          clientName: currentUser.name,
+          campusName: currentUser.schoolName,
+          deadline: 'Due: ${deadline.toLocal().toString().split(' ').first}',
+          isPhotoVerified: currentUser.isPhotoVerified,
+          isCampusVerified: currentUser.isCampusVerified,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    if (currentRole != UserRole.client) {
+      throw StateError('Switch to Client Mode to post a commission.');
+    }
     final userId = _client.auth.currentUser?.id;
-    if (userId == null)
+    if (userId == null) {
       throw const AuthException('Sign in before posting a commission.');
+    }
     await _client.from('commission_tasks').insert({
       'client_id': userId,
       'title': item.title,
@@ -751,6 +1066,18 @@ class AppDataService extends ChangeNotifier {
   }
 
   Stream<List<CommissionBid>> watchBids(String taskId) {
+    if (isDemoMode) {
+      final controller = _demoBidStreams.putIfAbsent(
+        taskId,
+        () => StreamController<List<CommissionBid>>.broadcast(),
+      );
+      scheduleMicrotask(() {
+        if (!controller.isClosed) {
+          controller.add(List.unmodifiable(_demoBids[taskId] ?? const []));
+        }
+      });
+      return controller.stream;
+    }
     return _client
         .from('bids')
         .stream(primaryKey: ['id'])
@@ -759,7 +1086,47 @@ class AppDataService extends ChangeNotifier {
         .map((rows) => rows.map(CommissionBid.fromMap).toList());
   }
 
+  void _emitDemoBids(String taskId) {
+    final controller = _demoBidStreams[taskId];
+    if (controller != null && !controller.isClosed) {
+      controller.add(List.unmodifiable(_demoBids[taskId] ?? const []));
+    }
+  }
+
   Future<ChatConversation> openDirectConversation(String talentId) async {
+    if (isDemoMode) {
+      for (final conversation in conversations) {
+        if (conversation.otherUserId == talentId) return conversation;
+      }
+      final talent = _talents.firstWhere(
+        (profile) => profile.id == talentId,
+        orElse: () => demo_data.demoProfiles.firstWhere(
+          (profile) => profile.role == UserRole.talent,
+        ),
+      );
+      final conversation = ChatConversation(
+        id: 'demo-chat-${DateTime.now().microsecondsSinceEpoch}',
+        otherUserId: talent.id,
+        otherUserName: talent.name,
+        otherUserAvatar: talent.avatarUrl,
+        isVerified: talent.isCampusVerified,
+        otherUserRole: 'Talent · ${talent.schoolName}',
+        lastMessage: 'Project conversation started.',
+        lastMessageTime: 'Now',
+        isYourMove: false,
+        messages: [
+          ChatMessage(
+            id: 'demo-message-${DateTime.now().microsecondsSinceEpoch}',
+            text: 'Project conversation started.',
+            isMe: false,
+            timestamp: 'Now',
+          ),
+        ],
+      );
+      conversations.insert(0, conversation);
+      notifyListeners();
+      return conversation;
+    }
     final conversationId = await _client.rpc(
       'create_direct_conversation',
       params: {'p_talent_id': talentId},
@@ -775,9 +1142,45 @@ class AppDataService extends ChangeNotifier {
     required String proposal,
     required double proposedBudget,
   }) async {
+    if (isDemoMode) {
+      if (currentRole != UserRole.talent) {
+        throw StateError('Switch to Talent Mode to send a proposal.');
+      }
+      final bids = _demoBids.putIfAbsent(task.id, () => []);
+      if (bids.any((bid) => bid.talentId == currentUser.id)) {
+        throw StateError('You already sent a proposal for this task.');
+      }
+      bids.add(
+        CommissionBid(
+          id: 'demo-bid-${DateTime.now().microsecondsSinceEpoch}',
+          taskId: task.id,
+          talentId: currentUser.id,
+          talentName: currentUser.name,
+          campusName: currentUser.schoolName,
+          proposal: proposal,
+          proposedBudget: proposedBudget,
+          status: 'pending',
+        ),
+      );
+      final taskIndex = _commissions.indexWhere(
+        (commission) => commission.id == task.id,
+      );
+      if (taskIndex >= 0) {
+        _commissions[taskIndex] = _commissions[taskIndex].copyWith(
+          currentBids: bids.length,
+        );
+      }
+      _emitDemoBids(task.id);
+      notifyListeners();
+      return;
+    }
+    if (currentRole != UserRole.talent) {
+      throw StateError('Switch to Talent Mode to send a proposal.');
+    }
     final userId = _client.auth.currentUser?.id;
-    if (userId == null)
+    if (userId == null) {
       throw const AuthException('Sign in before submitting a bid.');
+    }
     await _client.from('bids').insert({
       'task_id': task.id,
       'talent_id': userId,
@@ -787,6 +1190,42 @@ class AppDataService extends ChangeNotifier {
   }
 
   Future<void> updateBidStatus(CommissionBid bid, String status) async {
+    if (isDemoMode) {
+      if (status == 'accepted' ||
+          status == 'declined' ||
+          status == 'completed') {
+        if (currentRole != UserRole.client) {
+          throw StateError('Switch to Client Mode to manage proposals.');
+        }
+      }
+      final bids = _demoBids[bid.taskId] ?? [];
+      final index = bids.indexWhere((item) => item.id == bid.id);
+      if (index < 0) throw StateError('This sample proposal no longer exists.');
+      bids[index] = CommissionBid(
+        id: bid.id,
+        taskId: bid.taskId,
+        talentId: bid.talentId,
+        talentName: bid.talentName,
+        campusName: bid.campusName,
+        proposal: bid.proposal,
+        proposedBudget: bid.proposedBudget,
+        status: status,
+        conversationId: bid.conversationId,
+      );
+      if (status == 'accepted') {
+        await openDirectConversation(bid.talentId);
+      }
+      _emitDemoBids(bid.taskId);
+      notifyListeners();
+      return;
+    }
+    if (status == 'accepted' ||
+        status == 'declined' ||
+        status == 'completed') {
+      if (currentRole != UserRole.client) {
+        throw StateError('Switch to Client Mode to manage proposals.');
+      }
+    }
     if (status == 'accepted') {
       await _client.rpc('accept_commission_bid', params: {'p_bid_id': bid.id});
     } else {
@@ -797,6 +1236,13 @@ class AppDataService extends ChangeNotifier {
   }
 
   Future<void> markBidCompleted(CommissionBid bid) async {
+    if (currentRole != UserRole.client) {
+      throw StateError('Switch to Client Mode to complete a project.');
+    }
+    if (isDemoMode) {
+      await updateBidStatus(bid, 'completed');
+      return;
+    }
     await _client.rpc(
       'complete_commission_project',
       params: {'p_bid_id': bid.id},
@@ -809,9 +1255,42 @@ class AppDataService extends ChangeNotifier {
     required int rating,
     required String comment,
   }) async {
+    if (isDemoMode) {
+      if (rating < 1 || rating > 5) {
+        throw ArgumentError.value(rating, 'rating', 'Must be between 1 and 5.');
+      }
+      final key = '$taskId:${currentUser.id}';
+      if (!_demoReviews.add(key)) {
+        throw StateError(
+          'A sample review was already submitted for this task.',
+        );
+      }
+      _demoReviewRecords.add({
+        'id': 'demo-review-${DateTime.now().microsecondsSinceEpoch}',
+        'reviewer_id': currentUser.id,
+        'reviewer_name': currentUser.name,
+        'reviewee_id': revieweeId,
+        'rating': rating,
+        'comment': comment.trim(),
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      final index = _talents.indexWhere((profile) => profile.id == revieweeId);
+      if (index >= 0) {
+        final profile = _talents[index];
+        final nextCount = profile.reviewsCount + 1;
+        _talents[index] = profile.copyWith(
+          rating:
+              ((profile.rating * profile.reviewsCount + rating) / nextCount),
+          reviewsCount: nextCount,
+        );
+      }
+      notifyListeners();
+      return;
+    }
     final reviewerId = _client.auth.currentUser?.id;
-    if (reviewerId == null)
+    if (reviewerId == null) {
       throw const AuthException('Sign in before leaving a review.');
+    }
     await _client.from('reviews').insert({
       'task_id': taskId,
       'reviewer_id': reviewerId,
@@ -824,6 +1303,9 @@ class AppDataService extends ChangeNotifier {
   }
 
   Future<bool> hasReviewedTask(String taskId) async {
+    if (isDemoMode) {
+      return _demoReviews.contains('$taskId:${currentUser.id}');
+    }
     final reviewerId = _client.auth.currentUser?.id;
     if (reviewerId == null) return false;
     final review = await _client
@@ -843,7 +1325,13 @@ class AppDataService extends ChangeNotifier {
         .select()
         .or('client_id.eq.$userId,talent_id.eq.$userId')
         .order('created_at', ascending: false);
-    final conversationsData = List<Map<String, dynamic>>.from(rows);
+    final conversationsData = List<Map<String, dynamic>>.from(rows)
+        .where(
+          (row) => row['client_id'] == userId
+              ? row['client_hidden'] != true
+              : row['talent_hidden'] != true,
+        )
+        .toList();
     final partnerIds = conversationsData
         .map(
           (row) => row['client_id'] == userId
@@ -866,15 +1354,23 @@ class AppDataService extends ChangeNotifier {
     final conversationIds = conversationsData
         .map((row) => row['id'].toString())
         .toList();
-    final messageRows = conversationIds.isEmpty
-        ? <Map<String, dynamic>>[]
-        : List<Map<String, dynamic>>.from(
-            await _client
-                .from('messages')
-                .select()
-                .inFilter('conversation_id', conversationIds)
-                .order('created_at', ascending: false),
-          );
+    var messageRows = <Map<String, dynamic>>[];
+    if (conversationIds.isNotEmpty) {
+      try {
+        messageRows = List<Map<String, dynamic>>.from(
+          await _client
+              .from('messages')
+              .select()
+              .inFilter('conversation_id', conversationIds)
+              .order('created_at', ascending: false),
+        );
+      } catch (error) {
+        if (!_isMissingMessagesTable(error)) rethrow;
+        _appendDataError(
+          'Chat messages are unavailable because public.messages is missing. Run supabase/schema.sql in the same project configured in lib/main.dart.',
+        );
+      }
+    }
     final latestMessages = <String, Map<String, dynamic>>{};
     for (final message in messageRows) {
       latestMessages.putIfAbsent(
@@ -917,11 +1413,70 @@ class AppDataService extends ChangeNotifier {
   }
 
   Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) {
+    if (isDemoMode) {
+      final controller = _demoMessageStreams.putIfAbsent(
+        conversationId,
+        () => StreamController<List<Map<String, dynamic>>>.broadcast(),
+      );
+      scheduleMicrotask(() {
+        if (!controller.isClosed) {
+          controller.add(_demoMessageRows(conversationId));
+        }
+      });
+      return controller.stream;
+    }
     return _client
         .from('messages')
         .stream(primaryKey: ['id'])
         .eq('conversation_id', conversationId)
         .order('created_at');
+  }
+
+  List<Map<String, dynamic>> _demoMessageRows(String conversationId) {
+    ChatConversation? conversation;
+    for (final item in conversations) {
+      if (item.id == conversationId) {
+        conversation = item;
+        break;
+      }
+    }
+    if (conversation == null) return const [];
+    final now = DateTime.now().toUtc();
+    return conversation.messages
+        .asMap()
+        .entries
+        .map(
+          (entry) {
+            final message = entry.value;
+            return <String, dynamic>{
+              'id': message.id,
+              'body': message.text,
+              'sender_id': message.isMe
+                  ? currentUser.id
+                  : conversation!.otherUserId,
+              'created_at': now
+                  .subtract(
+                    Duration(
+                      seconds: conversation!.messages.length - entry.key,
+                    ),
+                  )
+                  .toIso8601String(),
+              'attachment_path': message.attachmentPath,
+              'attachment_name': message.attachmentName,
+              'attachment_content_type': message.attachmentContentType,
+              'attachment_size': message.attachmentSize,
+              'attachment_bytes': message.attachmentBytes,
+            };
+          },
+        )
+        .toList();
+  }
+
+  void _emitDemoMessages(String conversationId) {
+    final controller = _demoMessageStreams[conversationId];
+    if (controller != null && !controller.isClosed) {
+      controller.add(_demoMessageRows(conversationId));
+    }
   }
 
   // --- VERIFIED CAMPUS TALENTS (For Clients to browse & hire in Client Mode) ---
@@ -1053,10 +1608,6 @@ class AppDataService extends ChangeNotifier {
   ];
 
   List<UserProfile> get talents {
-    if (selectedCategory == 'All Skills') {
-      return _talents;
-    }
-    // Filter talents by matching category in skills or interests
     return _talents.where((t) {
       final text =
           '${t.title} ${t.aboutMeInterests.join(" ")} ${t.skillTags.join(" ")}'
@@ -1076,40 +1627,212 @@ class AppDataService extends ChangeNotifier {
     }).toList();
   }
 
-  // --- CALENDAR & SCHEDULING SYSTEM ---
-  final List<CalendarEvent> calendarEvents = [
-    CalendarEvent(
-      id: 'cal_1',
-      title: 'Calculus III Multi-Variable Prep',
-      partnerName: 'Dr. Aaron Vance',
-      dateTime: DateTime.now().add(const Duration(days: 1, hours: 2)),
-      duration: '1.5 hrs',
-      eventType: '1-on-1 Tutoring Session',
-      escrowLinked: 60.00,
-    ),
-    CalendarEvent(
-      id: 'cal_2',
-      title: 'Mobile App Milestone 1 Review',
-      partnerName: 'Gian Christian Vitug',
-      dateTime: DateTime.now().add(const Duration(days: 3, hours: 4)),
-      duration: '45 mins',
-      eventType: 'Milestone Deliverable Due',
-      escrowLinked: 350.00,
-    ),
-    CalendarEvent(
-      id: 'cal_3',
-      title: 'Esports Vector Logo Draft Submission',
-      partnerName: 'Sofia Delgado',
-      dateTime: DateTime.now().add(const Duration(days: 4)),
-      duration: '30 mins',
-      eventType: 'Live Design Review',
-      escrowLinked: 120.00,
-    ),
-  ];
+  // --- COMMISSION-BASED CALENDAR & SCHEDULING ---
+  List<CalendarEvent> get calendarEvents => List.unmodifiable(
+    isDemoMode ? _demoCalendarEvents : _calendarEvents,
+  );
 
-  void addCalendarEvent(CalendarEvent event) {
-    calendarEvents.add(event);
+  Future<List<CalendarScheduleOption>> getSchedulableCommissions() async {
+    if (isDemoMode) {
+      final options = <CalendarScheduleOption>[];
+      for (final bids in _demoBids.values) {
+        for (final bid in bids.where((item) => item.status == 'accepted')) {
+          CommissionItem? commission;
+          for (final item in _commissions) {
+            if (item.id == bid.taskId) {
+              commission = item;
+              break;
+            }
+          }
+          if (commission == null) continue;
+          if (currentRole == UserRole.client &&
+              commission.clientId == currentUser.id) {
+            options.add(
+              CalendarScheduleOption(
+                bidId: bid.id,
+                taskId: bid.taskId,
+                title: commission.title,
+                partnerName: bid.talentName,
+              ),
+            );
+          } else if (currentRole == UserRole.talent &&
+              bid.talentId == currentUser.id) {
+            options.add(
+              CalendarScheduleOption(
+                bidId: bid.id,
+                taskId: bid.taskId,
+                title: commission.title,
+                partnerName: commission.clientName,
+              ),
+            );
+          }
+        }
+      }
+      return options;
+    }
+
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const AuthException('Sign in before scheduling a commission.');
+    }
+    final bids = List<Map<String, dynamic>>.from(
+      await _client
+          .from('bids')
+          .select('id,task_id,talent_id,talent_name')
+          .eq('status', 'accepted'),
+    );
+    if (bids.isEmpty) return const [];
+    final taskIds = bids.map((bid) => bid['task_id'].toString()).toSet();
+    final tasks = List<Map<String, dynamic>>.from(
+      await _client
+          .from('commission_tasks')
+          .select('id,title,client_id,client_name')
+          .inFilter('id', taskIds.toList()),
+    );
+    final tasksById = {for (final task in tasks) task['id'].toString(): task};
+    final options = <CalendarScheduleOption>[];
+    for (final bid in bids) {
+      final task = tasksById[bid['task_id'].toString()];
+      if (task == null) continue;
+      final isClient = task['client_id'] == userId;
+      final isTalent = bid['talent_id'] == userId;
+      if ((currentRole == UserRole.client && isClient) ||
+          (currentRole == UserRole.talent && isTalent)) {
+        options.add(
+          CalendarScheduleOption(
+            bidId: bid['id'].toString(),
+            taskId: bid['task_id'].toString(),
+            title: task['title']?.toString() ?? 'Commission',
+            partnerName: currentRole == UserRole.client
+                ? bid['talent_name']?.toString() ?? 'Campus talent'
+                : task['client_name']?.toString() ?? 'Campus client',
+          ),
+        );
+      }
+    }
+    return options;
+  }
+
+  Future<void> refreshCalendarEvents() async {
+    if (isDemoMode) {
+      notifyListeners();
+      return;
+    }
+    await _refreshLiveCalendarEvents();
+  }
+
+  Future<void> _refreshLiveCalendarEvents() async {
+    if (isDemoMode || _client.auth.currentUser == null) return;
+    final rows = List<Map<String, dynamic>>.from(
+      await _client
+          .from('commission_schedules')
+          .select('id,bid_id,task_id,scheduled_by,scheduled_at,duration_minutes')
+          .order('scheduled_at'),
+    );
+    if (rows.isEmpty) {
+      _calendarEvents.clear();
+      notifyListeners();
+      return;
+    }
+    final bidIds = rows.map((row) => row['bid_id'].toString()).toSet();
+    final taskIds = rows.map((row) => row['task_id'].toString()).toSet();
+    final bids = List<Map<String, dynamic>>.from(
+      await _client
+          .from('bids')
+          .select('id,talent_id,talent_name')
+          .inFilter('id', bidIds.toList()),
+    );
+    final tasks = List<Map<String, dynamic>>.from(
+      await _client
+          .from('commission_tasks')
+          .select('id,title,client_id,client_name')
+          .inFilter('id', taskIds.toList()),
+    );
+    final bidsById = {for (final bid in bids) bid['id'].toString(): bid};
+    final tasksById = {for (final task in tasks) task['id'].toString(): task};
+    final userId = _client.auth.currentUser!.id;
+    _calendarEvents
+      ..clear()
+      ..addAll(
+        rows.map((row) {
+          final bid = bidsById[row['bid_id'].toString()];
+          final task = tasksById[row['task_id'].toString()];
+          final partnerName = currentRole == UserRole.client
+              ? (bid == null
+                    ? 'Campus talent'
+                    : bid['talent_name']?.toString() ?? 'Campus talent')
+              : (task == null
+                    ? 'Campus client'
+                    : task['client_name']?.toString() ?? 'Campus client');
+          return CalendarEvent(
+            id: row['id'].toString(),
+            bidId: row['bid_id'].toString(),
+            taskId: row['task_id'].toString(),
+            title: task?['title']?.toString() ?? 'Commission',
+            partnerName: partnerName,
+            dateTime: DateTime.parse(row['scheduled_at'].toString()).toLocal(),
+            durationMinutes: (row['duration_minutes'] as num).toInt(),
+            scheduledBy: row['scheduled_by']?.toString() ?? userId,
+          );
+        }),
+      );
     notifyListeners();
+  }
+
+  Future<void> scheduleCommission({
+    required CalendarScheduleOption commission,
+    required DateTime dateTime,
+    required int durationMinutes,
+  }) async {
+    if (durationMinutes < 15 || durationMinutes > 480) {
+      throw ArgumentError.value(
+        durationMinutes,
+        'durationMinutes',
+        'Duration must be between 15 and 480 minutes.',
+      );
+    }
+    if (isDemoMode) {
+      _demoCalendarEvents.add(
+        CalendarEvent(
+          id: 'demo-schedule-${DateTime.now().microsecondsSinceEpoch}',
+          bidId: commission.bidId,
+          taskId: commission.taskId,
+          title: commission.title,
+          partnerName: commission.partnerName,
+          dateTime: dateTime,
+          durationMinutes: durationMinutes,
+          scheduledBy: currentUser.id,
+        ),
+      );
+      notifyListeners();
+      return;
+    }
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) {
+      throw const AuthException('Sign in before scheduling a commission.');
+    }
+    await _client.from('commission_schedules').insert({
+      'bid_id': commission.bidId,
+      'task_id': commission.taskId,
+      'scheduled_by': userId,
+      'scheduled_at': dateTime.toUtc().toIso8601String(),
+      'duration_minutes': durationMinutes,
+    });
+    await _refreshLiveCalendarEvents();
+  }
+
+  Future<void> deleteCalendarEvent(CalendarEvent event) async {
+    if (isDemoMode) {
+      _demoCalendarEvents.removeWhere((item) => item.id == event.id);
+      notifyListeners();
+      return;
+    }
+    await _client
+        .from('commission_schedules')
+        .delete()
+        .eq('id', event.id)
+        .eq('scheduled_by', currentUser.id);
+    await _refreshLiveCalendarEvents();
   }
 
   // --- CHATS & MESSAGES ---
@@ -1184,14 +1907,148 @@ class AppDataService extends ChangeNotifier {
   ];
 
   Future<void> sendMessage(String conversationId, String text) async {
+    if (isDemoMode) {
+      final index = conversations.indexWhere(
+        (conversation) => conversation.id == conversationId,
+      );
+      if (index < 0) {
+        throw StateError('This sample conversation is unavailable.');
+      }
+      final conversation = conversations[index];
+      final now = DateTime.now();
+      final message = ChatMessage(
+        id: 'demo-message-${now.microsecondsSinceEpoch}',
+        text: text.trim(),
+        isMe: true,
+        timestamp:
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      );
+      conversations[index] = conversation.copyWith(
+        lastMessage: message.text,
+        lastMessageTime: message.timestamp,
+        isYourMove: true,
+        messages: [...conversation.messages, message],
+      );
+      _emitDemoMessages(conversationId);
+      notifyListeners();
+      return;
+    }
     final senderId = _client.auth.currentUser?.id;
-    if (senderId == null)
+    if (senderId == null) {
       throw const AuthException('Sign in before sending a message.');
+    }
     await _client.from('messages').insert({
       'conversation_id': conversationId,
       'sender_id': senderId,
       'body': text.trim(),
     });
+  }
+
+  Future<void> sendMessageAttachment({
+    required String conversationId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    String caption = '',
+  }) async {
+    final trimmedCaption = caption.trim();
+    if (isDemoMode) {
+      final index = conversations.indexWhere(
+        (conversation) => conversation.id == conversationId,
+      );
+      if (index < 0) {
+        throw StateError('This sample conversation is unavailable.');
+      }
+      final now = DateTime.now();
+      final message = ChatMessage(
+        id: 'demo-message-${now.microsecondsSinceEpoch}',
+        text: trimmedCaption,
+        isMe: true,
+        timestamp:
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+        attachmentName: fileName,
+        attachmentContentType: contentType,
+        attachmentSize: bytes.length,
+        attachmentBytes: bytes,
+      );
+      conversations[index] = conversations[index].copyWith(
+        lastMessage: trimmedCaption.isEmpty ? fileName : trimmedCaption,
+        lastMessageTime: message.timestamp,
+        isYourMove: true,
+        messages: [...conversations[index].messages, message],
+      );
+      _emitDemoMessages(conversationId);
+      notifyListeners();
+      return;
+    }
+
+    final senderId = _client.auth.currentUser?.id;
+    if (senderId == null) {
+      throw const AuthException('Sign in before uploading message media.');
+    }
+    final safeFileName = fileName.replaceAll(
+      RegExp(r'[^A-Za-z0-9._-]'),
+      '_',
+    );
+    final path =
+        '$conversationId/$senderId/${DateTime.now().microsecondsSinceEpoch}_$safeFileName';
+    await _client.storage.from('messages').uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: contentType),
+    );
+
+    try {
+      await _client.from('messages').insert({
+        'conversation_id': conversationId,
+        'sender_id': senderId,
+        'body': trimmedCaption.isEmpty ? fileName : trimmedCaption,
+        'attachment_path': path,
+        'attachment_name': fileName,
+        'attachment_content_type': contentType,
+        'attachment_size': bytes.length,
+      });
+    } catch (error, stackTrace) {
+      try {
+        await _client.storage.from('messages').remove([path]);
+      } catch (cleanupError) {
+        _appendDataError('Uploaded message media could not be cleaned up: $cleanupError');
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+
+  Future<String> createMessageAttachmentUrl(String path) async {
+    if (isDemoMode) {
+      throw StateError('Sample conversation attachments are stored only in memory.');
+    }
+    final response = await _client.storage
+        .from('messages')
+        .createSignedUrl(path, 3600);
+    return response;
+  }
+
+  Future<void> deleteConversation(String conversationId) async {
+    if (isDemoMode) {
+      final index = conversations.indexWhere(
+        (conversation) => conversation.id == conversationId,
+      );
+      if (index < 0) {
+        throw StateError('This sample conversation is no longer available.');
+      }
+      conversations.removeAt(index);
+      await _demoMessageStreams.remove(conversationId)?.close();
+      notifyListeners();
+      return;
+    }
+    if (_client.auth.currentUser == null) {
+      throw const AuthException('Sign in before deleting a conversation.');
+    }
+    await _client.rpc(
+      'hide_commission_conversation',
+      params: {'p_conversation_id': conversationId},
+    );
+    await _loadConversations();
   }
 
   void releaseEscrowPayment(String conversationId) {

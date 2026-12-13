@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 
 /// Full-screen Image Viewer / Lightbox dialog for CommissionHub.
@@ -38,7 +38,7 @@ class ImageViewerDialog extends StatelessWidget {
   }) {
     return showDialog(
       context: context,
-      barrierColor: Colors.black.withOpacity(0.92),
+      barrierColor: Colors.black.withValues(alpha: 0.92),
       barrierDismissible: true,
       builder: (_) => ImageViewerDialog(
         imageUrl: imageUrl,
@@ -130,7 +130,7 @@ class ImageViewerDialog extends StatelessWidget {
                 children: [
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.55),
+                      color: Colors.black.withValues(alpha: 0.55),
                       shape: BoxShape.circle,
                     ),
                     child: IconButton(
@@ -158,7 +158,7 @@ class ImageViewerDialog extends StatelessWidget {
                     Container(
                       margin: const EdgeInsets.only(left: 6),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.55),
+                        color: Colors.black.withValues(alpha: 0.55),
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
@@ -171,7 +171,7 @@ class ImageViewerDialog extends StatelessWidget {
                     Container(
                       margin: const EdgeInsets.only(left: 6),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.55),
+                        color: Colors.black.withValues(alpha: 0.55),
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
@@ -184,7 +184,7 @@ class ImageViewerDialog extends StatelessWidget {
                     Container(
                       margin: const EdgeInsets.only(left: 6),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.55),
+                        color: Colors.black.withValues(alpha: 0.55),
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
@@ -206,11 +206,11 @@ class ImageViewerDialog extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.95),
+                    color: Colors.white.withValues(alpha: 0.95),
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.3),
+                        color: Colors.black.withValues(alpha: 0.3),
                         blurRadius: 16,
                         offset: const Offset(0, 4),
                       ),
